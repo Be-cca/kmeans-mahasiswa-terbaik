@@ -1,10 +1,9 @@
 <!DOCTYPE html>
-<html lang="id" class="scroll-smooth">
+<html lang="id" class="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pemilihan Mahasiswa Terbaik — Klastering K-Means</title>
-  <!-- Tailwind CSS via CDN -->
+  <title>Pemilihan Mahasiswa Terbaik — K-Means Clustering</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -20,1288 +19,230 @@
               400: '#34d399',
               500: '#10b981',
               600: '#059669',
-              700: '#0f6b4f',
+              700: '#047857',
               800: '#065f46',
               900: '#064e3b',
-              950: '#022c22',
             }
-          },
-          fontFamily: {
-            sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
-            display: ['Inter', 'system-ui', 'sans-serif'],
-          },
-          boxShadow: {
-            'soft': '0 4px 20px -2px rgba(15, 107, 79, 0.06), 0 2px 6px -1px rgba(0, 0, 0, 0.04)',
-            'soft-dark': '0 4px 20px -2px rgba(0, 0, 0, 0.35), 0 2px 6px -1px rgba(0, 0, 0, 0.25)',
           }
         }
       }
-    }
+    };
   </script>
-  <!-- Google Fonts: Inter -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <style>
+    * { box-sizing: border-box; }
     body {
-      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
-    .drop-zone-active {
-      border-color: #10b981 !important;
-      background-color: rgba(16, 185, 129, 0.08) !important;
+    .svg-tooltip {
+      pointer-events: none;
+      transition: opacity 0.12s ease;
     }
-    @keyframes fadeInUp {
-      from { opacity: 0; transform: translateY(10px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    .animate-fade-in {
-      animation: fadeInUp 0.35s ease-out forwards;
-    }
-    /* Custom scrollbar */
     ::-webkit-scrollbar { width: 8px; height: 8px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: rgba(15, 107, 79, 0.25); border-radius: 9999px; }
-    ::-webkit-scrollbar-thumb:hover { background: rgba(15, 107, 79, 0.45); }
-    .dark ::-webkit-scrollbar-thumb { background: rgba(52, 211, 153, 0.25); }
+    ::-webkit-scrollbar-thumb { background: rgba(16, 185, 129, 0.35); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(16, 185, 129, 0.6); }
   </style>
 </head>
-<body class="bg-[#f4f7f6] dark:bg-slate-950 text-slate-800 dark:text-slate-100 antialiased transition-colors duration-300 min-h-screen">
-
-  <!-- Toast / Message Box (Pengganti alert) -->
-  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
-
-  <!-- Header Dashboard -->
-  <header class="sticky top-0 z-40 backdrop-blur-md bg-white/85 dark:bg-slate-900/85 border-b border-slate-200/80 dark:border-slate-800/80 transition-colors duration-300">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div class="flex items-center gap-3.5">
-          <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-700 to-emerald-500 flex items-center justify-center text-white shadow-md shadow-emerald-700/20 shrink-0">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4.26 10.147a60.436 60.436 0 00-.491 6.347A48.627 48.627 0 0112 20.904a48.627 48.627 0 018.232-4.41 60.46 60.46 0 00-.491-6.347m-15.482 0a50.57 50.57 0 00-2.658-.813A59.905 59.905 0 0112 3.493a59.902 59.902 0 0110.399 5.84c-.896.248-1.783.52-2.658.814m-15.482 0A50.697 50.697 0 0112 13.489a50.702 50.702 0 017.74-3.342M6.75 15a.75.75 0 100-1.5.75.75 0 000 1.5zm0 0v-3.675A55.378 55.378 0 0112 8.443m-7.007 11.55A5.981 5.981 0 006.75 15.75v-1.5" />
-            </svg>
-          </div>
-          <div>
-            <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
-              Pemilihan Mahasiswa Terbaik
-            </h1>
-            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-              Klastering <span class="font-semibold text-emerald-700 dark:text-emerald-400">K-Means++</span> berbasis data akademik &amp; non-akademik (Z-Score, Silhouette &amp; DBI)
-            </p>
-          </div>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-slate-900/85 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-sm shadow-emerald-600/30 shrink-0">
+          K
         </div>
-
-        <div class="flex items-center gap-3 self-start sm:self-center">
-          <!-- Badge Status Dataset -->
-          <span id="datasetBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-            <span class="w-2 h-2 rounded-full bg-slate-400"></span>
-            Belum ada data
-          </span>
-
-          <!-- Toggle Dark/Light Mode -->
-          <button id="themeToggle" type="button" aria-label="Ganti Tema Gelap/Terang"
-            class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-amber-300 border border-slate-200 dark:border-slate-700 transition-all">
-            <!-- Sun Icon (shown in dark mode) -->
-            <svg id="sunIcon" class="w-5 h-5 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
-            </svg>
-            <!-- Moon Icon (shown in light mode) -->
-            <svg id="moonIcon" class="w-5 h-5 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
-            </svg>
-          </button>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">
+            Pemilihan Mahasiswa Terbaik
+          </h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
+            K-Means++ · Z-Score · Silhouette · Davies-Bouldin Index (DBI)
+          </p>
         </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btnResetDemo" type="button" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          Dataset Bawaan (80)
+        </button>
+        <button id="btnTheme" type="button" aria-label="Ganti Tema" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <span id="themeIcon">🌙</span>
+          <span id="themeText" class="hidden sm:inline">Dark</span>
+        </button>
       </div>
     </div>
   </header>
 
-  <!-- Main Content -->
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
-
-    <!-- BAGIAN 1: MUAT DATA -->
-    <section class="bg-white dark:bg-slate-900 rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200/70 dark:border-slate-800 p-5 sm:p-6 transition-colors duration-300">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
-        <div class="flex items-center gap-2.5">
-          <span class="flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 text-sm font-bold">1</span>
-          <h2 class="text-lg font-bold text-slate-900 dark:text-white">Muat Dataset Mahasiswa</h2>
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- Top Grid: Upload & Variable Settings -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Upload Card -->
+      <div class="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex flex-col justify-between gap-4">
+        <div>
+          <h2 class="text-sm font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider mb-1">
+            1. Sumber Dataset
+          </h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            Gunakan dataset bawaan (80 mahasiswa) atau unggah file CSV Anda sendiri. Semua proses berjalan 100% di browser.
+          </p>
         </div>
-        <span class="text-xs text-slate-500 dark:text-slate-400">100% pemrosesan lokal di browser (privasi terjaga)</span>
-      </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <!-- Tombol Dataset Bawaan -->
-        <div class="lg:col-span-5 flex flex-col justify-between p-5 rounded-xl bg-gradient-to-br from-emerald-50 to-teal-50/60 dark:from-emerald-950/50 dark:to-slate-900 border border-emerald-200/70 dark:border-emerald-800/60">
-          <div>
-            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-700/10 dark:bg-emerald-400/10 text-emerald-800 dark:text-emerald-300 text-xs font-semibold mb-3">
-              Rekomendasi Cepat
-            </div>
-            <h3 class="text-base font-bold text-slate-900 dark:text-white mb-1.5">Dataset Bawaan (Kaggle Sample)</h3>
-            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-4">
-              Memuat <strong>80 baris data mahasiswa realistis</strong> lengkap dengan 23 kolom akademik, kehadiran, partisipasi, dan non-akademik siap klasterisasi.
-            </p>
+        <label id="dropZone" for="csvInput" class="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-emerald-300 dark:border-emerald-800 hover:border-emerald-500 dark:hover:border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/20 rounded-xl p-6 text-center cursor-pointer transition">
+          <input id="csvInput" type="file" accept=".csv,text/csv" class="hidden" />
+          <div class="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 flex items-center justify-center text-lg">
+            📄
           </div>
-          <button id="btnLoadSample" type="button"
-            class="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-semibold text-sm shadow-sm shadow-emerald-700/25 transition-all">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375m16.5 0v3.75m-16.5-3.75v3.75m16.5 0v3.75C20.25 16.153 16.556 18 12 18s-8.25-1.847-8.25-4.125v-3.75m16.5 0c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125" />
-            </svg>
-            Pakai Dataset Bawaan (Kaggle Sample)
+          <div class="text-sm font-medium">
+            Tarik &amp; lepas file CSV di sini
+          </div>
+          <div class="text-xs text-slate-500 dark:text-slate-400">
+            atau <span class="text-emerald-600 dark:text-emerald-400 font-semibold underline">pilih file</span> dari komputer
+          </div>
+        </label>
+
+        <div class="flex items-center justify-between text-xs pt-1 border-t border-slate-100 dark:border-slate-800">
+          <span class="text-slate-500 dark:text-slate-400">
+            Dataset aktif: <strong id="datasetInfo" class="text-slate-800 dark:text-slate-200">Demo 80 Mahasiswa</strong>
+          </span>
+          <button id="btnDownloadTemplate" type="button" class="text-emerald-600 dark:text-emerald-400 hover:underline font-medium">
+            Unduh Contoh CSV
           </button>
         </div>
-
-        <!-- Upload CSV Drag & Drop -->
-        <div class="lg:col-span-7">
-          <div id="dropZone"
-            class="h-full flex flex-col items-center justify-center text-center p-6 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 hover:border-emerald-500 dark:hover:border-emerald-500 transition-all cursor-pointer">
-            <input id="csvFileInput" type="file" accept=".csv,text/csv" class="hidden" />
-            <div class="w-12 h-12 rounded-full bg-white dark:bg-slate-800 shadow-sm border border-slate-200 dark:border-slate-700 flex items-center justify-center text-emerald-700 dark:text-emerald-400 mb-3">
-              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
-              </svg>
-            </div>
-            <p class="text-sm font-semibold text-slate-800 dark:text-slate-100">
-              Unggah File CSV Sendiri
-            </p>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-3">
-              Seret &amp; lepas file <code>.csv</code> ke sini, atau klik untuk memilih file dari perangkat Anda
-            </p>
-            <span class="inline-flex items-center px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 shadow-xs">
-              Pilih File CSV
-            </span>
-          </div>
-        </div>
       </div>
 
-      <!-- Info Bar Dataset -->
-      <div id="dataInfoBar" class="hidden mt-5 p-3.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 flex flex-wrap items-center justify-between gap-3 animate-fade-in">
-        <div class="flex flex-wrap items-center gap-4 text-sm">
-          <div class="flex items-center gap-2 text-emerald-900 dark:text-emerald-200 font-medium">
-            <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <span id="infoSourceName">Dataset Bawaan</span>
+      <!-- Variables & Parameters -->
+      <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
+              2. Variabel &amp; Arah Nilai
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Centang minimal 2 variabel numerik untuk klasterisasi.
+            </p>
           </div>
-          <span class="text-slate-300 dark:text-slate-700">|</span>
-          <div class="text-slate-700 dark:text-slate-300">
-            Jumlah Baris: <strong id="infoRowCount" class="text-slate-900 dark:text-white">0</strong> mahasiswa
+          <div class="flex items-center gap-2">
+            <label for="kSelect" class="text-xs font-medium text-slate-600 dark:text-slate-300">Jumlah Klaster (K):</label>
+            <select id="kSelect" class="text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="auto">Otomatis (Silhouette)</option>
+              <option value="2">K = 2</option>
+              <option value="3" selected>K = 3</option>
+              <option value="4">K = 4</option>
+              <option value="5">K = 5</option>
+              <option value="6">K = 6</option>
+            </select>
           </div>
-          <span class="text-slate-300 dark:text-slate-700">|</span>
-          <div class="text-slate-700 dark:text-slate-300">
-            Variabel Numerik Terdeteksi: <strong id="infoNumCount" class="text-slate-900 dark:text-white">0</strong> kolom
+        </div>
+
+        <div id="featureList" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div id="statusMsg" class="text-xs text-slate-500 dark:text-slate-400">
+            Siap memproses data.
           </div>
+          <button id="btnRun" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm shadow-emerald-600/30 transition">
+            Jalankan K-Means
+          </button>
         </div>
       </div>
     </section>
 
-    <!-- BAGIAN 2: PILIH VARIABEL & PARAMETER K-MEANS -->
-    <section id="sectionConfig" class="hidden bg-white dark:bg-slate-900 rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200/70 dark:border-slate-800 p-5 sm:p-6 transition-colors duration-300 animate-fade-in">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-        <div class="flex items-center gap-2.5">
-          <span class="flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 text-sm font-bold">2</span>
-          <div>
-            <h2 class="text-lg font-bold text-slate-900 dark:text-white">Pilih Variabel &amp; Parameter K-Means</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Tentukan atribut yang digunakan dan arah nilai (Tinggi baik / Rendah baik) untuk perhitungan skor terbaik.</p>
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <button id="btnSelectAll" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors">
-            Pilih Semua
-          </button>
-          <button id="btnResetRec" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/40 dark:hover:bg-emerald-900/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 transition-colors">
-            Reset Rekomendasi
-          </button>
-        </div>
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+        <p class="text-xs text-slate-500 dark:text-slate-400">Total Mahasiswa</p>
+        <p id="kpiTotal" class="text-2xl font-bold mt-1 text-slate-900 dark:text-white">-</p>
       </div>
-
-      <!-- Grid Variabel Numerik -->
-      <div id="variableGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-6"></div>
-
-      <!-- Bar Parameter K & Tombol Proses -->
-      <div class="pt-5 border-t border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div class="flex flex-col sm:flex-row sm:items-center gap-3">
-          <span class="text-sm font-semibold text-slate-700 dark:text-slate-200">Jumlah Klaster (K):</span>
-          <!-- Segmented Control K = 2..6 -->
-          <div id="kSelector" class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-            <button type="button" data-k="2" class="k-btn px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all">2</button>
-            <button type="button" data-k="3" class="k-btn px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all">3</button>
-            <button type="button" data-k="4" class="k-btn px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all">4</button>
-            <button type="button" data-k="5" class="k-btn px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all">5</button>
-            <button type="button" data-k="6" class="k-btn px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all">6</button>
-          </div>
-          <span class="text-xs text-slate-500 dark:text-slate-400">Otomatis mengevaluasi K=2 s.d. K=6</span>
-        </div>
-
-        <button id="btnRunKMeans" type="button"
-          class="inline-flex items-center justify-center gap-2.5 px-6 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-bold text-sm shadow-md shadow-emerald-700/25 transition-all">
-          <svg id="runIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z" />
-          </svg>
-          <svg id="runSpinner" class="w-5 h-5 animate-spin hidden" fill="none" viewBox="0 0 24 24">
-            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-          </svg>
-          <span id="runBtnText">Proses K-Means</span>
-        </button>
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+        <p class="text-xs text-slate-500 dark:text-slate-400">K Terpilih</p>
+        <p id="kpiK" class="text-2xl font-bold mt-1 text-emerald-600 dark:text-emerald-400">-</p>
+      </div>
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+        <p class="text-xs text-slate-500 dark:text-slate-400">Silhouette Score</p>
+        <p id="kpiSil" class="text-2xl font-bold mt-1 text-slate-900 dark:text-white">-</p>
+        <p class="text-[11px] text-slate-400 mt-0.5">Mendekati 1 = semakin baik</p>
+      </div>
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+        <p class="text-xs text-slate-500 dark:text-slate-400">Davies-Bouldin (DBI)</p>
+        <p id="kpiDBI" class="text-2xl font-bold mt-1 text-slate-900 dark:text-white">-</p>
+        <p class="text-[11px] text-slate-400 mt-0.5">Mendekati 0 = semakin baik</p>
       </div>
     </section>
 
-    <!-- BAGIAN 3: HASIL ANALISIS & DASHBOARD -->
-    <div id="sectionResults" class="hidden space-y-6 animate-fade-in">
-
-      <!-- KPI Cards -->
-      <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-soft dark:shadow-soft-dark border border-slate-200/70 dark:border-slate-800">
-          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Mahasiswa</p>
-          <p id="kpiTotal" class="text-3xl font-extrabold text-slate-900 dark:text-white mt-2">0</p>
-          <p class="text-xs text-emerald-700 dark:text-emerald-400 mt-1 font-medium">Diproses dengan Z-Score</p>
-        </div>
-
-        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-soft dark:shadow-soft-dark border border-slate-200/70 dark:border-slate-800">
-          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Jumlah Klaster (K)</p>
-          <p id="kpiK" class="text-3xl font-extrabold text-emerald-700 dark:text-emerald-400 mt-2">3</p>
-          <p id="kpiVarCount" class="text-xs text-slate-500 dark:text-slate-400 mt-1">0 variabel aktif</p>
-        </div>
-
-        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-soft dark:shadow-soft-dark border border-slate-200/70 dark:border-slate-800">
-          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Silhouette Terbaik</p>
-          <p id="kpiBestSil" class="text-3xl font-extrabold text-slate-900 dark:text-white mt-2">0.000</p>
-          <p id="kpiBestK" class="text-xs text-emerald-700 dark:text-emerald-400 mt-1 font-medium">Optimal pada K = -</p>
-        </div>
-
-        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-soft dark:shadow-soft-dark border border-slate-200/70 dark:border-slate-800">
-          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Nilai DBI (K Terpilih)</p>
-          <p id="kpiDbi" class="text-3xl font-extrabold text-slate-900 dark:text-white mt-2">0.000</p>
-          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Semakin rendah semakin baik</p>
-        </div>
-      </section>
-
-      <!-- Evaluasi K (K=2..6) & Ringkasan Klaster -->
-      <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- Ringkasan Evaluasi K -->
-        <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200/70 dark:border-slate-800 p-5 sm:p-6">
-          <h3 class="text-base font-bold text-slate-900 dark:text-white mb-1">Evaluasi Jumlah Klaster (K=2..6)</h3>
-          <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Perbandingan Silhouette Score (tinggi = baik) dan DBI (rendah = baik).</p>
-          <div id="evalKContainer" class="space-y-3"></div>
-        </div>
-
-        <!-- Ringkasan Klaster -->
-        <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200/70 dark:border-slate-800 p-5 sm:p-6">
-          <div class="flex items-center justify-between gap-2 mb-4">
-            <div>
-              <h3 class="text-base font-bold text-slate-900 dark:text-white">Ringkasan Klaster</h3>
-              <p class="text-xs text-slate-500 dark:text-slate-400">Klaster diurutkan berdasarkan rata-rata skor (Z-Score) tertinggi.</p>
-            </div>
-          </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-sm text-left">
-              <thead>
-                <tr class="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 dark:text-slate-400" id="clusterSummaryHead"></tr>
-              </thead>
-              <tbody id="clusterSummaryBody" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- Scatter Plot SVG Interaktif -->
-      <section class="bg-white dark:bg-slate-900 rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200/70 dark:border-slate-800 p-5 sm:p-6">
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
+    <!-- Charts Grid -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Scatter Plot -->
+      <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 class="text-base font-bold text-slate-900 dark:text-white">Grafik Sebaran Mahasiswa (Scatter Plot)</h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Arahkan kursor ke titik mahasiswa untuk melihat detail ID, klaster, skor, dan nilai sumbu.</p>
+            <h2 class="text-sm font-semibold">Sebaran Klaster (Scatter Plot)</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Arahkan kursor ke titik untuk melihat detail mahasiswa.</p>
           </div>
-          <div class="flex flex-wrap items-center gap-3">
-            <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
-              Sumbu X:
-              <select id="selectX" class="px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
-            </label>
-            <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
-              Sumbu Y:
-              <select id="selectY" class="px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
-            </label>
+          <div class="flex items-center gap-2 text-xs">
+            <select id="xAxisSelect" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1"></select>
+            <span class="text-slate-400">vs</span>
+            <select id="yAxisSelect" class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1"></select>
           </div>
         </div>
 
-        <!-- Legenda Klaster -->
-        <div id="scatterLegend" class="flex flex-wrap items-center gap-3 mb-4"></div>
-
-        <!-- Container SVG -->
-        <div class="relative w-full overflow-hidden rounded-xl bg-slate-50/60 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800 p-2 sm:p-4">
-          <svg id="scatterSvg" class="w-full h-[360px] sm:h-[420px] block" viewBox="0 0 800 420" preserveAspectRatio="xMidYMid meet"></svg>
-          <!-- Tooltip -->
-          <div id="scatterTooltip" class="hidden absolute z-20 pointer-events-none px-3 py-2 rounded-xl bg-slate-900/95 dark:bg-slate-800/95 text-white text-xs shadow-lg border border-slate-700 min-w-[170px]"></div>
-        </div>
-      </section>
-
-      <!-- Tabel Peringkat Mahasiswa Terbaik -->
-      <section class="bg-white dark:bg-slate-900 rounded-2xl shadow-soft dark:shadow-soft-dark border border-slate-200/70 dark:border-slate-800 p-5 sm:p-6">
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-5">
-          <div>
-            <h3 class="text-base font-bold text-slate-900 dark:text-white">Peringkat Mahasiswa Terbaik</h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Diurutkan berdasarkan skor komposit Z-Score terstandarisasi sesuai arah nilai variabel.</p>
-          </div>
-          <div class="flex flex-wrap items-center gap-2.5">
-            <!-- Pencarian -->
-            <div class="relative">
-              <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-              </svg>
-              <input id="searchInput" type="text" placeholder="Cari ID / Nama..."
-                class="pl-9 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 w-44 sm:w-52" />
-            </div>
-
-            <!-- Filter Klaster -->
-            <select id="filterCluster" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500">
-              <option value="all">Semua Klaster</option>
-            </select>
-
-            <!-- Limit Baris -->
-            <select id="limitRows" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500">
-              <option value="10">10 baris</option>
-              <option value="25" selected>25 baris</option>
-              <option value="50">50 baris</option>
-              <option value="100">100 baris</option>
-            </select>
-
-            <!-- Export CSV -->
-            <button id="btnExportCsv" type="button"
-              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
-              </svg>
-              Unduh Hasil (CSV)
-            </button>
-          </div>
+        <div class="relative w-full">
+          <svg id="scatterSvg" viewBox="0 0 640 360" class="w-full h-auto rounded-xl bg-slate-50/70 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800"></svg>
+          <div id="scatterTooltip" class="svg-tooltip absolute hidden z-20 px-3 py-2 rounded-lg bg-slate-900/95 text-white text-xs shadow-lg border border-slate-700 max-w-xs"></div>
         </div>
 
-        <div class="overflow-x-auto rounded-xl border border-slate-200/80 dark:border-slate-800">
-          <table class="w-full text-sm text-left">
-            <thead class="bg-slate-50 dark:bg-slate-800/80 text-xs uppercase text-slate-500 dark:text-slate-400">
-              <tr id="rankingTableHead"></tr>
+        <div id="clusterLegend" class="flex flex-wrap gap-3 pt-1 text-xs"></div>
+      </div>
+
+      <!-- Evaluation K=2..6 -->
+      <div class="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-3">
+        <div>
+          <h2 class="text-sm font-semibold">Evaluasi K = 2 sampai 6</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Perbandingan Silhouette Score dan Davies-Bouldin Index (DBI).</p>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                <th class="py-2 pr-2 font-medium">K</th>
+                <th class="py-2 px-2 font-medium">Silhouette</th>
+                <th class="py-2 px-2 font-medium">DBI</th>
+                <th class="py-2 pl-2 font-medium text-right">Status</th>
+              </tr>
             </thead>
-            <tbody id="rankingTableBody" class="divide-y divide-slate-100 dark:divide-slate-800/70 bg-white dark:bg-slate-900"></tbody>
+            <tbody id="evalTableBody" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
           </table>
         </div>
-        <div id="rankingFooter" class="mt-3 text-xs text-slate-500 dark:text-slate-400 flex items-center justify-between"></div>
-      </section>
-    </div>
 
-  </main>
-
-  <footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-slate-400 dark:text-slate-500">
-    Dashboard Analitik Pemilihan Mahasiswa Terbaik &bull; K-Means++ Client-Side Engine
-  </footer>
-
-  <script>
-    // =========================================================================
-    // 1. KONFIGURASI, PALET WARNA & STATE APLIKASI
-    // =========================================================================
-    const CLUSTER_COLORS = [
-      { name: 'C1 (Terbaik)', hex: '#059669', bg: 'bg-emerald-100 dark:bg-emerald-900/50', text: 'text-emerald-800 dark:text-emerald-300', border: 'border-emerald-300 dark:border-emerald-700' },
-      { name: 'C2', hex: '#0ea5e9', bg: 'bg-sky-100 dark:bg-sky-900/40', text: 'text-sky-800 dark:text-sky-300', border: 'border-sky-300 dark:border-sky-700' },
-      { name: 'C3', hex: '#f59e0b', bg: 'bg-amber-100 dark:bg-amber-900/40', text: 'text-amber-800 dark:text-amber-300', border: 'border-amber-300 dark:border-amber-700' },
-      { name: 'C4', hex: '#8b5cf6', bg: 'bg-violet-100 dark:bg-violet-900/40', text: 'text-violet-800 dark:text-violet-300', border: 'border-violet-300 dark:border-violet-700' },
-      { name: 'C5', hex: '#ec4899', bg: 'bg-pink-100 dark:bg-pink-900/40', text: 'text-pink-800 dark:text-pink-300', border: 'border-pink-300 dark:border-pink-700' },
-      { name: 'C6', hex: '#64748b', bg: 'bg-slate-200 dark:bg-slate-700', text: 'text-slate-700 dark:text-slate-200', border: 'border-slate-300 dark:border-slate-600' },
-    ];
-
-    const NEGATIVE_VARS = new Set([
-      'Courses_Failed',
-      'Number_of_Late_Submissions',
-      'Disciplinary_Actions',
-      'Dropout_Risk'
-    ]);
-
-    const RECOMMENDED_VARS = new Set([
-      'GPA',
-      'Past_Academic_Performance',
-      'Current_Semester_Performance',
-      'Courses_Failed',
-      'Credits_Completed',
-      'Study_Hours_per_Week',
-      'Attendance_Rate',
-      'Number_of_Late_Submissions',
-      'Class_Participation_Score',
-      'Library_Usage_Hours',
-      'Disciplinary_Actions',
-      'Social_Engagement_Score',
-      'Mental_Health_Score'
-    ]);
-
-    const state = {
-      rawData: [],
-      headers: [],
-      numericCols: [],
-      idCol: 'Student_ID',
-      selectedVars: {}, // { colName: { checked: bool, dir: 'high' | 'low' } }
-      selectedK: 3,
-      results: null, // hasil KMeans terpilih
-      evaluations: [], // hasil evaluasi K=2..6
-    };
-
-    // Seeded PRNG (Mulberry32) agar hasil K-Means++ konsisten/reproducible
-    function createRng(seed = 42) {
-      let a = seed >>> 0;
-      return function() {
-        a |= 0; a = a + 0x6D2B79F5 | 0;
-        let t = Math.imul(a ^ a >>> 15, 1 | a);
-        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-        return ((t ^ t >>> 14) >>> 0) / 4294967296;
-      };
-    }
-
-    // Toast Notification (menggantikan alert)
-    function showToast(message, type = 'info') {
-      const container = document.getElementById('toastContainer');
-      const el = document.createElement('div');
-      const colors = type === 'success'
-        ? 'bg-emerald-800 text-white border-emerald-700'
-        : type === 'error'
-          ? 'bg-rose-700 text-white border-rose-600'
-          : 'bg-slate-900 text-white border-slate-700';
-      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-medium flex items-center gap-2 transition-all duration-300 ${colors}`;
-      el.textContent = message;
-      container.appendChild(el);
-      setTimeout(() => {
-        el.style.opacity = '0';
-        el.style.transform = 'translateY(8px)';
-        setTimeout(() => el.remove(), 300);
-      }, 3200);
-    }
-
-    // =========================================================================
-    // 2. DARK / LIGHT MODE TOGGLE
-    // =========================================================================
-    const htmlEl = document.documentElement;
-    if (localStorage.getItem('theme') === 'dark') {
-      htmlEl.classList.add('dark');
-    }
-    document.getElementById('themeToggle').addEventListener('click', () => {
-      htmlEl.classList.toggle('dark');
-      localStorage.setItem('theme', htmlEl.classList.contains('dark') ? 'dark' : 'light');
-      if (state.results) renderScatterPlot();
-    });
-
-    // =========================================================================
-    // 3. GENERATOR DATASET BAWAAN (80 MAHASISWA REALISTIS - KAGGLE SAMPLE)
-    // =========================================================================
-    function generateSampleDataset(count = 80) {
-      const rng = createRng(2026);
-      const rand = (min, max) => min + rng() * (max - min);
-      const randInt = (min, max) => Math.floor(rand(min, max + 1));
-      const pick = (arr) => arr[Math.floor(rng() * arr.length)];
-
-      const genders = ['Laki-laki', 'Perempuan'];
-      const ethnicities = ['Minahasa', 'Jawa', 'Sunda', 'Bugis', 'Batak', 'Tionghoa', 'Melayu'];
-      const sesList = ['Rendah', 'Menengah', 'Tinggi'];
-      const eduList = ['SMA', 'D3', 'S1', 'S2', 'S3'];
-      const disabilityList = ['Tidak', 'Tidak', 'Tidak', 'Tidak', 'Ya'];
-
-      const rows = [];
-      for (let i = 1; i <= count; i++) {
-        // Buat 3 profil laten agar klasterisasi terlihat bermakna
-        const tierRoll = rng();
-        const tier = tierRoll < 0.30 ? 'high' : tierRoll < 0.70 ? 'mid' : 'low';
-
-        const gpaBase = tier === 'high' ? rand(3.55, 4.00) : tier === 'mid' ? rand(2.90, 3.55) : rand(2.10, 2.95);
-        const pastPerf = tier === 'high' ? rand(82, 97) : tier === 'mid' ? rand(68, 84) : rand(50, 70);
-        const currPerf = Math.min(100, Math.max(45, pastPerf + rand(-6, 7)));
-        const failed = tier === 'high' ? 0 : tier === 'mid' ? randInt(0, 1) : randInt(1, 4);
-        const credits = tier === 'high' ? randInt(96, 130) : tier === 'mid' ? randInt(72, 108) : randInt(48, 84);
-        const studyHours = tier === 'high' ? rand(22, 36) : tier === 'mid' ? rand(13, 24) : rand(5, 15);
-        const attendance = tier === 'high' ? rand(88, 100) : tier === 'mid' ? rand(74, 90) : rand(55, 78);
-        const lateSub = tier === 'high' ? randInt(0, 1) : tier === 'mid' ? randInt(1, 4) : randInt(3, 9);
-        const participation = tier === 'high' ? rand(80, 98) : tier === 'mid' ? rand(62, 83) : rand(40, 65);
-        const onlineHours = tier === 'high' ? rand(10, 22) : tier === 'mid' ? rand(7, 16) : rand(3, 12);
-        const libraryHours = tier === 'high' ? rand(8, 18) : tier === 'mid' ? rand(4, 11) : rand(0.5, 5);
-        const disciplinary = tier === 'high' ? 0 : tier === 'mid' ? randInt(0, 1) : randInt(0, 3);
-        const social = tier === 'high' ? rand(72, 95) : tier === 'mid' ? rand(55, 80) : rand(35, 65);
-        const mental = tier === 'high' ? rand(72, 96) : tier === 'mid' ? rand(58, 82) : rand(40, 70);
-        const extra = tier === 'high' ? randInt(2, 5) : tier === 'mid' ? randInt(1, 3) : randInt(0, 2);
-        const dropout = tier === 'high' ? 'Rendah' : tier === 'mid' ? 'Sedang' : 'Tinggi';
-
-        rows.push({
-          Student_ID: `MHS${String(i).padStart(3, '0')}`,
-          Age: randInt(18, 24),
-          Gender: pick(genders),
-          Ethnicity: pick(ethnicities),
-          Socioeconomic_Status: pick(sesList),
-          Parental_Education_Level: pick(eduList),
-          Disability_Status: pick(disabilityList),
-          GPA: Number(gpaBase.toFixed(2)),
-          Past_Academic_Performance: Number(pastPerf.toFixed(1)),
-          Current_Semester_Performance: Number(currPerf.toFixed(1)),
-          Courses_Failed: failed,
-          Credits_Completed: credits,
-          Study_Hours_per_Week: Number(studyHours.toFixed(1)),
-          Attendance_Rate: Number(attendance.toFixed(1)),
-          Number_of_Late_Submissions: lateSub,
-          Class_Participation_Score: Number(participation.toFixed(1)),
-          Online_Learning_Hours: Number(onlineHours.toFixed(1)),
-          Library_Usage_Hours: Number(libraryHours.toFixed(1)),
-          Disciplinary_Actions: disciplinary,
-          Social_Engagement_Score: Number(social.toFixed(1)),
-          Mental_Health_Score: Number(mental.toFixed(1)),
-          Extracurricular_Activities: extra,
-          Dropout_Risk: dropout
-        });
-      }
-      return rows;
-    }
-
-    // =========================================================================
-    // 4. CSV PARSER CLIENT-SIDE
-    // =========================================================================
-    function parseCSV(text) {
-      const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter(l => l.trim().length > 0);
-      if (lines.length < 2) throw new Error('File CSV harus memiliki header dan minimal 1 baris data.');
-
-      const parseLine = (line) => {
-        const result = [];
-        let current = '';
-        let inQuotes = false;
-        for (let i = 0; i < line.length; i++) {
-          const ch = line[i];
-          if (ch === '"') {
-            if (inQuotes && line[i + 1] === '"') {
-              current += '"';
-              i++;
-            } else {
-              inQuotes = !inQuotes;
-            }
-          } else if (ch === ',' && !inQuotes) {
-            result.push(current.trim());
-            current = '';
-          } else {
-            current += ch;
-          }
-        }
-        result.push(current.trim());
-        return result;
-      };
-
-      const headers = parseLine(lines[0]);
-      const data = [];
-      for (let i = 1; i < lines.length; i++) {
-        const vals = parseLine(lines[i]);
-        if (vals.length !== headers.length) continue;
-        const obj = {};
-        headers.forEach((h, idx) => {
-          const raw = vals[idx];
-          const num = Number(raw);
-          obj[h] = (raw !== '' && !isNaN(num)) ? num : raw;
-        });
-        data.push(obj);
-      }
-      return { headers, data };
-    }
-
-    // =========================================================================
-    // 5. MUAT DATA KE UI & DETEKSI VARIABEL NUMERIK
-    // =========================================================================
-    function loadDataset(rows, sourceName) {
-      if (!rows || rows.length < 6) {
-        showToast('Dataset minimal memiliki 6 baris data untuk evaluasi K=2..6.', 'error');
-        return;
-      }
-
-      const headers = Object.keys(rows[0]);
-      // Deteksi kolom ID
-      const idCandidates = ['Student_ID', 'ID', 'NIM', 'Name', 'Nama', 'student_id'];
-      state.idCol = idCandidates.find(c => headers.includes(c)) || headers[0];
-
-      // Deteksi kolom numerik
-      const numericCols = headers.filter(h => {
-        if (h === state.idCol) return false;
-        const validNums = rows.filter(r => typeof r[h] === 'number' && !isNaN(r[h])).length;
-        return validNums >= rows.length * 0.8;
-      });
-
-      if (numericCols.length < 2) {
-        showToast('Minimal dibutuhkan 2 variabel numerik untuk klasterisasi.', 'error');
-        return;
-      }
-
-      state.rawData = rows;
-      state.headers = headers;
-      state.numericCols = numericCols;
-      resetRecommendations();
-
-      // Update Badge & Info Bar
-      const badge = document.getElementById('datasetBadge');
-      badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700';
-      badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span>${rows.length} Mahasiswa Dimuat`;
-
-      document.getElementById('infoSourceName').textContent = sourceName;
-      document.getElementById('infoRowCount').textContent = rows.length;
-      document.getElementById('infoNumCount').textContent = numericCols.length;
-      document.getElementById('dataInfoBar').classList.remove('hidden');
-
-      renderVariableGrid();
-      updateKButtons();
-      document.getElementById('sectionConfig').classList.remove('hidden');
-      document.getElementById('sectionResults').classList.add('hidden');
-      showToast(`${sourceName} berhasil dimuat (${rows.length} baris).`, 'success');
-    }
-
-    function resetRecommendations() {
-      state.selectedVars = {};
-      state.numericCols.forEach(col => {
-        const isNeg = NEGATIVE_VARS.has(col);
-        const isRec = RECOMMENDED_VARS.has(col) || state.numericCols.length <= 8;
-        state.selectedVars[col] = {
-          checked: isRec && col !== 'Age',
-          dir: isNeg ? 'low' : 'high'
-        };
-      });
-      // Pastikan minimal 2 tercentang
-      const activeCount = Object.values(state.selectedVars).filter(v => v.checked).length;
-      if (activeCount < 2) {
-        state.numericCols.slice(0, 3).forEach(col => state.selectedVars[col].checked = true);
-      }
-    }
-
-    function renderVariableGrid() {
-      const grid = document.getElementById('variableGrid');
-      grid.innerHTML = '';
-      state.numericCols.forEach(col => {
-        const cfg = state.selectedVars[col];
-        const card = document.createElement('div');
-        card.className = `flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl border transition-all ${
-          cfg.checked
-            ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-700/80'
-            : 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700/80'
-        }`;
-
-        const label = document.createElement('label');
-        label.className = 'flex items-center gap-2.5 cursor-pointer flex-1 min-w-0';
-        const cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.checked = cfg.checked;
-        cb.className = 'w-4 h-4 rounded accent-emerald-700 cursor-pointer shrink-0';
-        cb.addEventListener('change', () => {
-          state.selectedVars[col].checked = cb.checked;
-          renderVariableGrid();
-        });
-        const span = document.createElement('span');
-        span.className = 'text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 truncate';
-        span.title = col;
-        span.textContent = col.replace(/_/g, ' ');
-        label.append(cb, span);
-
-        const select = document.createElement('select');
-        select.className = 'px-2 py-1 rounded-lg text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 shrink-0';
-        select.innerHTML = `
-          <option value="high" ${cfg.dir === 'high' ? 'selected' : ''}>Tinggi baik</option>
-          <option value="low" ${cfg.dir === 'low' ? 'selected' : ''}>Rendah baik</option>
-        `;
-        select.addEventListener('change', () => {
-          state.selectedVars[col].dir = select.value;
-        });
-
-        card.append(label, select);
-        grid.appendChild(card);
-      });
-    }
-
-    function updateKButtons() {
-      document.querySelectorAll('.k-btn').forEach(btn => {
-        const k = Number(btn.dataset.k);
-        if (k === state.selectedK) {
-          btn.className = 'k-btn px-3.5 py-1.5 rounded-lg text-sm font-bold bg-emerald-700 text-white shadow-sm transition-all';
-        } else {
-          btn.className = 'k-btn px-3.5 py-1.5 rounded-lg text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-all';
-        }
-      });
-    }
-
-    // =========================================================================
-    // 6. ALGORITMA K-MEANS++, Z-SCORE, SILHOUETTE & DBI (100% CLIENT-SIDE)
-    // =========================================================================
-    function euclidean(a, b) {
-      let sum = 0;
-      for (let i = 0; i < a.length; i++) {
-        const d = a[i] - b[i];
-        sum += d * d;
-      }
-      return Math.sqrt(sum);
-    }
-
-    function standardize(rows, cols, dirs) {
-      const means = cols.map(c => {
-        const vals = rows.map(r => Number(r[c]) || 0);
-        return vals.reduce((a, b) => a + b, 0) / vals.length;
-      });
-      const stds = cols.map((c, j) => {
-        const vals = rows.map(r => Number(r[c]) || 0);
-        const variance = vals.reduce((acc, v) => acc + Math.pow(v - means[j], 2), 0) / vals.length;
-        return Math.sqrt(variance) || 1;
-      });
-
-      const matrix = rows.map(r =>
-        cols.map((c, j) => {
-          const z = ((Number(r[c]) || 0) - means[j]) / stds[j];
-          return dirs[j] === 'low' ? -z : z;
-        })
-      );
-
-      return { matrix, means, stds };
-    }
-
-    function kMeansPlusPlus(matrix, k, seed = 42, maxIter = 100) {
-      const rng = createRng(seed);
-      const n = matrix.length;
-      const d = matrix[0].length;
-
-      // Inisialisasi Centroid K-Means++
-      const centroids = [matrix[Math.floor(rng() * n)].slice()];
-      while (centroids.length < k) {
-        const distSq = matrix.map(pt => {
-          let minD = Infinity;
-          for (const c of centroids) {
-            const dist = euclidean(pt, c);
-            if (dist < minD) minD = dist;
-          }
-          return minD * minD;
-        });
-        const total = distSq.reduce((a, b) => a + b, 0);
-        let r = rng() * total;
-        let chosenIdx = 0;
-        for (let i = 0; i < n; i++) {
-          r -= distSq[i];
-          if (r <= 0) { chosenIdx = i; break; }
-        }
-        centroids.push(matrix[chosenIdx].slice());
-      }
-
-      let labels = new Array(n).fill(0);
-      for (let iter = 0; iter < maxIter; iter++) {
-        let changed = false;
-        // Assignment step
-        for (let i = 0; i < n; i++) {
-          let bestC = 0;
-          let bestD = Infinity;
-          for (let c = 0; c < k; c++) {
-            const dist = euclidean(matrix[i], centroids[c]);
-            if (dist < bestD) { bestD = dist; bestC = c; }
-          }
-          if (labels[i] !== bestC) {
-            labels[i] = bestC;
-            changed = true;
-          }
-        }
-        if (!changed && iter > 0) break;
-
-        // Update step
-        const sums = Array.from({ length: k }, () => new Array(d).fill(0));
-        const counts = new Array(k).fill(0);
-        for (let i = 0; i < n; i++) {
-          const c = labels[i];
-          counts[c]++;
-          for (let j = 0; j < d; j++) sums[c][j] += matrix[i][j];
-        }
-        for (let c = 0; c < k; c++) {
-          if (counts[c] > 0) {
-            for (let j = 0; j < d; j++) centroids[c][j] = sums[c][j] / counts[c];
-          }
-        }
-      }
-
-      return { labels, centroids };
-    }
-
-    function silhouetteScore(matrix, labels, k) {
-      const n = matrix.length;
-      if (k <= 1 || k >= n) return 0;
-      let totalS = 0;
-      for (let i = 0; i < n; i++) {
-        const ci = labels[i];
-        let aSum = 0, aCount = 0;
-        const bSums = new Array(k).fill(0);
-        const bCounts = new Array(k).fill(0);
-
-        for (let j = 0; j < n; j++) {
-          if (i === j) continue;
-          const dist = euclidean(matrix[i], matrix[j]);
-          if (labels[j] === ci) {
-            aSum += dist; aCount++;
-          } else {
-            bSums[labels[j]] += dist; bCounts[labels[j]]++;
-          }
-        }
-
-        const a = aCount > 0 ? aSum / aCount : 0;
-        let b = Infinity;
-        for (let c = 0; c < k; c++) {
-          if (c !== ci && bCounts[c] > 0) {
-            const avg = bSums[c] / bCounts[c];
-            if (avg < b) b = avg;
-          }
-        }
-        const denom = Math.max(a, b);
-        totalS += denom > 0 ? (b - a) / denom : 0;
-      }
-      return totalS / n;
-    }
-
-    function daviesBouldinIndex(matrix, labels, centroids, k) {
-      const scatter = new Array(k).fill(0);
-      const counts = new Array(k).fill(0);
-      for (let i = 0; i < matrix.length; i++) {
-        const c = labels[i];
-        scatter[c] += euclidean(matrix[i], centroids[c]);
-        counts[c]++;
-      }
-      for (let c = 0; c < k; c++) {
-        scatter[c] = counts[c] > 0 ? scatter[c] / counts[c] : 0;
-      }
-
-      let dbSum = 0;
-      for (let i = 0; i < k; i++) {
-        let maxRatio = 0;
-        for (let j = 0; j < k; j++) {
-          if (i === j) continue;
-          const distC = euclidean(centroids[i], centroids[j]) || 1e-9;
-          const ratio = (scatter[i] + scatter[j]) / distC;
-          if (ratio > maxRatio) maxRatio = ratio;
-        }
-        dbSum += maxRatio;
-      }
-      return dbSum / k;
-    }
-
-    function runAnalysis() {
-      const activeCols = state.numericCols.filter(c => state.selectedVars[c]?.checked);
-      if (activeCols.length < 2) {
-        showToast('Pilih minimal 2 variabel numerik untuk diproses.', 'error');
-        return;
-      }
-
-      const btn = document.getElementById('btnRunKMeans');
-      const icon = document.getElementById('runIcon');
-      const spinner = document.getElementById('runSpinner');
-      const btnText = document.getElementById('runBtnText');
-
-      btn.disabled = true;
-      icon.classList.add('hidden');
-      spinner.classList.remove('hidden');
-      btnText.textContent = 'Memproses...';
-
-      setTimeout(() => {
-        try {
-          const dirs = activeCols.map(c => state.selectedVars[c].dir);
-          const { matrix } = standardize(state.rawData, activeCols, dirs);
-
-          // Evaluasi K = 2..6
-          const evals = [];
-          let selectedRun = null;
-
-          for (let k = 2; k <= 6; k++) {
-            const { labels, centroids } = kMeansPlusPlus(matrix, k, 42);
-            const sil = silhouetteScore(matrix, labels, k);
-            const dbi = daviesBouldinIndex(matrix, labels, centroids, k);
-            evals.push({ k, sil, dbi, labels, centroids });
-            if (k === state.selectedK) {
-              selectedRun = { k, sil, dbi, labels, centroids };
-            }
-          }
-
-          // Hitung skor komposit Z-Score tiap mahasiswa
-          const scores = matrix.map(row => row.reduce((a, b) => a + b, 0) / row.length);
-
-          // Urutkan label klaster berdasarkan rata-rata skor tertinggi -> C1 Terbaik
-          const k = selectedRun.k;
-          const clusterStats = [];
-          for (let c = 0; c < k; c++) {
-            const idxs = [];
-            selectedRun.labels.forEach((lbl, i) => { if (lbl === c) idxs.push(i); });
-            const avgScore = idxs.length ? idxs.reduce((s, i) => s + scores[i], 0) / idxs.length : 0;
-            clusterStats.push({ oldId: c, idxs, avgScore });
-          }
-          clusterStats.sort((a, b) => b.avgScore - a.avgScore);
-
-          const labelMap = {};
-          clusterStats.forEach((cs, newIdx) => { labelMap[cs.oldId] = newIdx; });
-
-          const enrichedRows = state.rawData.map((row, i) => ({
-            ...row,
-            _id: row[state.idCol],
-            _cluster: labelMap[selectedRun.labels[i]],
-            _score: scores[i]
-          }));
-
-          enrichedRows.sort((a, b) => b._score - a._score);
-          enrichedRows.forEach((r, idx) => { r._rank = idx + 1; });
-
-          state.evaluations = evals;
-          state.results = {
-            k,
-            activeCols,
-            sil: selectedRun.sil,
-            dbi: selectedRun.dbi,
-            rows: enrichedRows,
-            clusterStats: clusterStats.map((cs, newIdx) => {
-              const avgs = {};
-              activeCols.forEach(col => {
-                avgs[col] = cs.idxs.length
-                  ? cs.idxs.reduce((s, i) => s + (Number(state.rawData[i][col]) || 0), 0) / cs.idxs.length
-                  : 0;
-              });
-              return { clusterIdx: newIdx, count: cs.idxs.length, avgScore: cs.avgScore, avgs };
-            })
-          };
-
-          renderResults();
-          document.getElementById('sectionResults').classList.remove('hidden');
-          document.getElementById('sectionResults').scrollIntoView({ behavior: 'smooth', block: 'start' });
-          showToast(`Klasterisasi selesai untuk K = ${k}!`, 'success');
-        } catch (err) {
-          console.error(err);
-          showToast('Terjadi kesalahan saat memproses K-Means.', 'error');
-        } finally {
-          btn.disabled = false;
-          icon.classList.remove('hidden');
-          spinner.classList.add('hidden');
-          btnText.textContent = 'Proses K-Means';
-        }
-      }, 150);
-    }
-
-    // =========================================================================
-    // 7. RENDER HASIL DASHBOARD
-    // =========================================================================
-    function renderResults() {
-      const res = state.results;
-      const bestEval = [...state.evaluations].sort((a, b) => b.sil - a.sil)[0];
-
-      // KPI Cards
-      document.getElementById('kpiTotal').textContent = res.rows.length;
-      document.getElementById('kpiK').textContent = res.k;
-      document.getElementById('kpiVarCount').textContent = `${res.activeCols.length} variabel aktif`;
-      document.getElementById('kpiBestSil').textContent = bestEval.sil.toFixed(3);
-      document.getElementById('kpiBestK').textContent = `Optimal pada K = ${bestEval.k}`;
-      document.getElementById('kpiDbi').textContent = res.dbi.toFixed(3);
-
-      // Evaluasi K=2..6
-      const evalCont = document.getElementById('evalKContainer');
-      evalCont.innerHTML = '';
-      const maxSil = Math.max(...state.evaluations.map(e => Math.max(e.sil, 0.01)));
-      state.evaluations.forEach(ev => {
-        const isCurrent = ev.k === res.k;
-        const isBest = ev.k === bestEval.k;
-        const pct = Math.max(4, Math.min(100, (ev.sil / maxSil) * 100));
-        evalCont.innerHTML += `
-          <div class="p-3 rounded-xl border ${isCurrent ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-700' : 'bg-slate-50/60 dark:bg-slate-800/40 border-slate-200/70 dark:border-slate-700/60'}">
-            <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
-              <div class="flex items-center gap-2">
-                <span class="text-slate-900 dark:text-white">K = ${ev.k}</span>
-                ${isBest ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-[10px] font-bold">Optimal</span>' : ''}
-                ${isCurrent ? '<span class="px-1.5 py-0.5 rounded bg-emerald-700 text-white text-[10px] font-bold">Aktif</span>' : ''}
-              </div>
-              <div class="flex items-center gap-3 text-slate-600 dark:text-slate-300">
-                <span>Sil: <strong class="text-emerald-700 dark:text-emerald-400">${ev.sil.toFixed(3)}</strong></span>
-                <span>DBI: <strong>${ev.dbi.toFixed(3)}</strong></span>
-              </div>
-            </div>
-            <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-              <div class="h-full rounded-full ${isBest ? 'bg-emerald-500' : 'bg-emerald-700/70'}" style="width: ${pct}%"></div>
-            </div>
-          </div>
-        `;
-      });
-
-      // Tabel Ringkasan Klaster
-      const displayVars = res.activeCols.slice(0, 4);
-      const sumHead = document.getElementById('clusterSummaryHead');
-      sumHead.innerHTML = `
-        <th class="py-2.5 pr-3">Klaster</th>
-        <th class="py-2.5 px-3 text-center">Anggota</th>
-        <th class="py-2.5 px-3 text-right">Skor Z</th>
-        ${displayVars.map(v => `<th class="py-2.5 px-3 text-right">${v.replace(/_/g, ' ')}</th>`).join('')}
-      `;
-
-      const sumBody = document.getElementById('clusterSummaryBody');
-      sumBody.innerHTML = res.clusterStats.map(cs => {
-        const cInfo = CLUSTER_COLORS[cs.clusterIdx % CLUSTER_COLORS.length];
-        const isTop = cs.clusterIdx === 0;
-        return `
-          <tr class="${isTop ? 'bg-emerald-50/40 dark:bg-emerald-950/20' : ''} hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-            <td class="py-3 pr-3 whitespace-nowrap">
-              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${cInfo.bg} ${cInfo.text} ${cInfo.border}">
-                ${isTop ? '👑 C1 Terbaik' : `C${cs.clusterIdx + 1}`}
-              </span>
-            </td>
-            <td class="py-3 px-3 text-center font-semibold">${cs.count}</td>
-            <td class="py-3 px-3 text-right font-bold ${cs.avgScore >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-300'}">${cs.avgScore.toFixed(2)}</td>
-            ${displayVars.map(v => `<td class="py-3 px-3 text-right text-slate-700 dark:text-slate-300">${cs.avgs[v].toFixed(2)}</td>`).join('')}
-          </tr>
-        `;
-      }).join('');
-
-      // Setup Scatter Plot Selectors
-      const selX = document.getElementById('selectX');
-      const selY = document.getElementById('selectY');
-      selX.innerHTML = res.activeCols.map(c => `<option value="${c}">${c.replace(/_/g, ' ')}</option>`).join('');
-      selY.innerHTML = res.activeCols.map(c => `<option value="${c}">${c.replace(/_/g, ' ')}</option>`).join('');
-      selX.value = res.activeCols[0];
-      selY.value = res.activeCols[1] || res.activeCols[0];
-
-      // Setup Filter Klaster
-      const filtC = document.getElementById('filterCluster');
-      filtC.innerHTML = `<option value="all">Semua Klaster</option>` +
-        Array.from({ length: res.k }, (_, i) => `<option value="${i}">C${i + 1}${i === 0 ? ' (Terbaik)' : ''}</option>`).join('');
-
-      renderScatterPlot();
-      renderRankingTable();
-    }
-
-    // =========================================================================
-    // 8. SCATTER PLOT SVG INTERAKTIF
-    // =========================================================================
-    function renderScatterPlot() {
-      const res = state.results;
-      if (!res) return;
-
-      const xCol = document.getElementById('selectX').value;
-      const yCol = document.getElementById('selectY').value;
-      const svg = document.getElementById('scatterSvg');
-      const tooltip = document.getElementById('scatterTooltip');
-      const isDark = htmlEl.classList.contains('dark');
-
-      // Legenda
-      const legend = document.getElementById('scatterLegend');
-      legend.innerHTML = Array.from({ length: res.k }, (_, i) => {
-        const c = CLUSTER_COLORS[i % CLUSTER_COLORS.length];
-        return `<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
-          <span class="w-3 h-3 rounded-full" style="background:${c.hex}"></span>
-          C${i + 1}${i === 0 ? ' (Terbaik)' : ''}
-        </span>`;
-      }).join('');
-
-      const W = 800, H = 420;
-      const pad = { top: 24, right: 28, bottom: 52, left: 62 };
-      const plotW = W - pad.left - pad.right;
-      const plotH = H - pad.top - pad.bottom;
-
-      const xVals = res.rows.map(r => Number(r[xCol]) || 0);
-      const yVals = res.rows.map(r => Number(r[yCol]) || 0);
-      let xMin = Math.min(...xVals), xMax = Math.max(...xVals);
-      let yMin = Math.min(...yVals), yMax = Math.max(...yVals);
-      const xPad = (xMax - xMin) * 0.08 || 1;
-      const yPad = (yMax - yMin) * 0.08 || 1;
-      xMin -= xPad; xMax += xPad;
-      yMin -= yPad; yMax += yPad;
-
-      const sx = v => pad.left + ((v - xMin) / (xMax - xMin)) * plotW;
-      const sy = v => pad.top + plotH - ((v - yMin) / (yMax - yMin)) * plotH;
-
-      const gridColor = isDark ? '#334155' : '#e2e8f0';
-      const axisText = isDark ? '#94a3b8' : '#64748b';
-
-      let html = '';
-      // Gridlines & ticks
-      for (let i = 0; i <= 5; i++) {
-        const tx = xMin + (i / 5) * (xMax - xMin);
-        const px = sx(tx);
-        html += `<line x1="${px}" y1="${pad.top}" x2="${px}" y2="${pad.top + plotH}" stroke="${gridColor}" stroke-dasharray="3,3" />`;
-        html += `<text x="${px}" y="${pad.top + plotH + 18}" text-anchor="middle" fill="${axisText}" font-size="11">${tx.toFixed(1)}</text>`;
-
-        const ty = yMin + (i / 5) * (yMax - yMin);
-        const py = sy(ty);
-        html += `<line x1="${pad.left}" y1="${py}" x2="${pad.left + plotW}" y2="${py}" stroke="${gridColor}" stroke-dasharray="3,3" />`;
-        html += `<text x="${pad.left - 10}" y="${py + 4}" text-anchor="end" fill="${axisText}" font-size="11">${ty.toFixed(1)}</text>`;
-      }
-
-      // Axis labels
-      html += `<text x="${pad.left + plotW / 2}" y="${H - 10}" text-anchor="middle" fill="${axisText}" font-size="12" font-weight="600">${xCol.replace(/_/g, ' ')}</text>`;
-      html += `<text transform="rotate(-90)" x="${-(pad.top + plotH / 2)}" y="18" text-anchor="middle" fill="${axisText}" font-size="12" font-weight="600">${yCol.replace(/_/g, ' ')}</text>`;
-
-      // Points
-      res.rows.forEach((r, idx) => {
-        const cx = sx(Number(r[xCol]) || 0);
-        const cy = sy(Number(r[yCol]) || 0);
-        const color = CLUSTER_COLORS[r._cluster % CLUSTER_COLORS.length].hex;
-        html += `<circle cx="${cx}" cy="${cy}" r="6" fill="${color}" fill-opacity="0.88" stroke="${isDark ? '#0f172a' : '#ffffff'}" stroke-width="1.5" class="cursor-pointer transition-all hover:opacity-100" data-idx="${idx}" />`;
-      });
-
-      svg.innerHTML = html;
-
-      // Tooltip events
-      svg.querySelectorAll('circle').forEach(circle => {
-        circle.addEventListener('mouseenter', (e) => {
-          const r = res.rows[Number(circle.dataset.idx)];
-          const cLabel = `C${r._cluster + 1}${r._cluster === 0 ? ' (Terbaik)' : ''}`;
-          circle.setAttribute('r', '8.5');
-          tooltip.innerHTML = `
-            <div class="font-bold text-emerald-400 mb-1">${r._id} &bull; Peringkat #${r._rank}</div>
-            <div>Klaster: <strong>${cLabel}</strong></div>
-            <div>Skor Z: <strong>${r._score.toFixed(3)}</strong></div>
-            <div class="mt-1 pt-1 border-t border-slate-700 text-[11px] text-slate-300">
-              ${xCol.replace(/_/g, ' ')}: <strong>${r[xCol]}</strong><br/>
-              ${yCol.replace(/_/g, ' ')}: <strong>${r[yCol]}</strong>
-            </div>
-          `;
-          tooltip.classList.remove('hidden');
-        });
-        circle.addEventListener('mousemove', (e) => {
-          const rect = svg.parentElement.getBoundingClientRect();
-          let left = e.clientX - rect.left + 14;
-          let top = e.clientY - rect.top - 10;
-          if (left + 190 > rect.width) left = e.clientX - rect.left - 190;
-          if (top < 0) top = 10;
-          tooltip.style.left = `${left}px`;
-          tooltip.style.top = `${top}px`;
-        });
-        circle.addEventListener('mouseleave', () => {
-          circle.setAttribute('r', '6');
-          tooltip.classList.add('hidden');
-        });
-      });
-    }
-
-    // =========================================================================
-    // 9. TABEL PERINGKAT & EXPORT CSV
-    // =========================================================================
-    function renderRankingTable() {
-      const res = state.results;
-      if (!res) return;
-
-      const query = document.getElementById('searchInput').value.trim().toLowerCase();
-      const clusterFilter = document.getElementById('filterCluster').value;
-      const limit = Number(document.getElementById('limitRows').value);
-
-      const filtered = res.rows.filter(r => {
-        const matchSearch = !query || String(r._id).toLowerCase().includes(query);
-        const matchCluster = clusterFilter === 'all' || String(r._cluster) === clusterFilter;
-        return matchSearch && matchCluster;
-      });
-
-      const shown = filtered.slice(0, limit);
-      const colsToShow = res.activeCols.slice(0, 4);
-
-      document.getElementById('rankingTableHead').innerHTML = `
-        <th class="px-4 py-3">Rank</th>
-        <th class="px-4 py-3">${state.idCol.replace(/_/g, ' ')}</th>
-        <th class="px-4 py-3">Klaster</th>
-        <th class="px-4 py-3 text-right">Skor Z</th>
-        ${colsToShow.map(c => `<th class="px-4 py-3 text-right">${c.replace(/_/g, ' ')}</th>`).join('')}
-      `;
-
-      const tbody = document.getElementById('rankingTableBody');
-      if (shown.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="${4 + colsToShow.length}" class="px-4 py-8 text-center text-slate-400">Tidak ada mahasiswa yang sesuai filter.</td></tr>`;
-      } else {
-        tbody.innerHTML = shown.map(r => {
-          const cInfo = CLUSTER_COLORS[r._cluster % CLUSTER_COLORS.length];
-          const medal = r._rank === 1 ? '🥇' : r._rank === 2 ? '🥈' : r._rank === 3 ? '🥉' : '';
-          return `
-            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-              <td class="px-4 py-3 font-bold whitespace-nowrap">${medal} #${r._rank}</td>
-              <td class="px-4 py-3 font-semibold text-slate-900 dark:text-white whitespace-nowrap">${r._id}</td>
-              <td class="px-4 py-3 whitespace-nowrap">
-                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${cInfo.bg} ${cInfo.text} ${cInfo.border}">
-                  C${r._cluster + 1}${r._cluster === 0 ? ' Terbaik' : ''}
-                </span>
-              </td>
-              <td class="px-4 py-3 text-right font-bold ${r._score >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-300'}">${r._score.toFixed(3)}</td>
-              ${colsToShow.map(c => `<td class="px-4 py-3 text-right text-slate-700 dark:text-slate-300">${r[c]}</td>`).join('')}
-            </tr>
-          `;
-        }).join('');
-      }
-
-      document.getElementById('rankingFooter').textContent = `Menampilkan ${shown.length} dari ${filtered.length} mahasiswa (total ${res.rows.length}).`;
-    }
-
-    function exportCsv() {
-      const res = state.results;
-      if (!res) return;
-      const headers = ['Peringkat', state.idCol, 'Klaster', 'Skor_Z', ...res.activeCols];
-      const csvRows = [headers.join(',')];
-      res.rows.forEach(r => {
-        const line = [
-          r._rank,
-          `"${String(r._id).replace(/"/g, '""')}"`,
-          `C${r._cluster + 1}`,
-          r._score.toFixed(4),
-          ...res.activeCols.map(c => r[c])
-        ];
-        csvRows.push(line.join(','));
-      });
-      const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `hasil_klastering_mahasiswa_K${res.k}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast('File CSV hasil peringkat berhasil diunduh.', 'success');
-    }
-
-    // =========================================================================
-    // 10. EVENT LISTENERS
-    // =========================================================================
-    document.getElementById('btnLoadSample').addEventListener('click', () => {
-      const sample = generateSampleDataset(80);
-      loadDataset(sample, 'Dataset Bawaan (Kaggle Sample)');
-    });
-
-    const dropZone = document.getElementById('dropZone');
-    const fileInput = document.getElementById('csvFileInput');
-    dropZone.addEventListener('click', () => fileInput.click());
-    dropZone.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      dropZone.classList.add('drop-zone-active');
-    });
-    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drop-zone-active'));
-    dropZone.addEventListener('drop', (e) => {
-      e.preventDefault();
-      dropZone.classList.remove('drop-zone-active');
-      const file = e.dataTransfer.files[0];
-      if (file) handleCsvFile(file);
-    });
-    fileInput.addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (file) handleCsvFile(file);
-    });
-
-    function handleCsvFile(file) {
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        try {
-          const { data } = parseCSV(ev.target.result);
-          loadDataset(data, file.name);
-        } catch (err) {
-          showToast(err.message || 'Gagal membaca file CSV.', 'error');
-        }
-      };
-      reader.readAsText(file);
-    }
-
-    document.getElementById('btnSelectAll').addEventListener('click', () => {
-      state.numericCols.forEach(c => { state.selectedVars[c].checked = true; });
-      renderVariableGrid();
-    });
-    document.getElementById('btnResetRec').addEventListener('click', () => {
-      resetRecommendations();
-      renderVariableGrid();
-    });
-
-    document.querySelectorAll('.k-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        state.selectedK = Number(btn.dataset.k);
-        updateKButtons();
-      });
-    });
-
-    document.getElementById('btnRunKMeans').addEventListener('click', runAnalysis);
-    document.getElementById('selectX').addEventListener('change', renderScatterPlot);
-    document.getElementById('selectY').addEventListener('change', renderScatterPlot);
-    document.getElementById('searchInput').addEventListener('input', renderRankingTable);
-    document.getElementById('filterCluster').addEventListener('change', renderRankingTable);
-    document.getElementById('limitRows').addEventListener('change', renderRankingTable);
-    document.getElementById('btnExportCsv').addEventListener('click', exportCsv);
-  </script>
-</body>
-</html>
+        <div class="pt-2">
+          <h3 class="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">Ringkasan Klaster (Centroid Rata-rata)</h3>
+          <div id="clusterSummary" class="space-y-2 max-h-48 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Ranking Table -->
+    <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold">Tabel Peringkat Mahasiswa</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Skor komposit dihitung dari rata-rata Z-score yang disesuaikan arah nilai.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="searchInput" type="text" placeholder="Cari nama / NIM..." class="text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <select id="filterCluster" class="text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5">
+            <option value="all">Semua Klaster</option>
+          </select>
+          <button id="btnExportCsv" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+            Ekspor CSV
+          </button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs text-left border-collapse">
+          <thead id="resultThead" class="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/40"></thead>
+          <tbody id="resultTbody" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
+        </table>
+      </div>
+    </

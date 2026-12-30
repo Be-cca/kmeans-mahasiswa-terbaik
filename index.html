@@ -249,6 +249,18 @@
   </main>
 
   <script>
+    // ---------- App State (dideklarasikan di paling atas) ----------
+    let rawData = [];
+    let numericColumns = [];
+    let selectedFeatures = new Map(); // col -> { enabled: bool, dir: 'high' | 'low' }
+    let labelCol = 'Nama';
+    let idCol = 'NIM';
+    let lastResult = null;
+    let evalCache = [];
+
+    // ---------- Palette ----------
+    const CLUSTER_COLORS = ['#059669', '#0284c7', '#d97706', '#7c3aed', '#e11d48', '#0d9488'];
+
     // ---------- Theme ----------
     const htmlEl = document.documentElement;
     const btnTheme = document.getElementById('btnTheme');
@@ -271,9 +283,6 @@
     }
     setTheme(localStorage.getItem('km_theme') === 'dark');
     btnTheme.addEventListener('click', () => setTheme(!htmlEl.classList.contains('dark')));
-
-    // ---------- Palette ----------
-    const CLUSTER_COLORS = ['#059669', '#0284c7', '#d97706', '#7c3aed', '#e11d48', '#0d9488'];
 
     // ---------- Demo Dataset (80 Mahasiswa) ----------
     function generateDemoData() {
@@ -307,14 +316,7 @@
       return rows;
     }
 
-    // ---------- App State ----------
-    let rawData = generateDemoData();
-    let numericColumns = [];
-    let selectedFeatures = new Map(); // col -> { enabled: bool, dir: 'high' | 'low' }
-    let labelCol = 'Nama';
-    let idCol = 'NIM';
-    let lastResult = null;
-    let evalCache = [];
+    rawData = generateDemoData();
 
     // ---------- CSV Parser ----------
     function parseCSV(text) {
@@ -559,7 +561,6 @@
       const chosenK = kMode === 'auto' ? bestEval.k : Math.min(Number(kMode), maxK);
       const chosen = evalCache.find(e => e.k === chosenK) || bestEval;
 
-      // Compute composite score per student & per cluster
       const records = rawData.map((row, idx) => {
         let score = 0;
         cols.forEach((c, j) => {
@@ -574,7 +575,6 @@
         };
       });
 
-      // Rank clusters so Cluster 1 = Terbaik
       const clusterStats = [];
       for (let c = 0; c < chosen.k; c++) {
         const members = records.filter(r => r._rawCluster === c);
@@ -714,7 +714,7 @@
       svg.innerHTML = html;
 
       svg.querySelectorAll('circle').forEach(dot => {
-        dot.addEventListener('mouseenter', (ev) => {
+        dot.addEventListener('mouseenter', () => {
           const r = lastResult.records[Number(dot.dataset.idx)];
           tooltip.innerHTML = `
             <div class="font-semibold text-emerald-300">${r[labelCol]} ${idCol ? `(${r[idCol]})` : ''}</div>

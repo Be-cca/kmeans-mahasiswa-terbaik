@@ -245,4 +245,626 @@
           <tbody id="resultTbody" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
         </table>
       </div>
-    </
+    </section>
+  </main>
+
+  <script>
+    // ---------- Theme ----------
+    const htmlEl = document.documentElement;
+    const btnTheme = document.getElementById('btnTheme');
+    const themeIcon = document.getElementById('themeIcon');
+    const themeText = document.getElementById('themeText');
+
+    function setTheme(dark) {
+      if (dark) {
+        htmlEl.classList.add('dark');
+        themeIcon.textContent = '☀️';
+        themeText.textContent = 'Light';
+        localStorage.setItem('km_theme', 'dark');
+      } else {
+        htmlEl.classList.remove('dark');
+        themeIcon.textContent = '🌙';
+        themeText.textContent = 'Dark';
+        localStorage.setItem('km_theme', 'light');
+      }
+      if (lastResult) renderScatter();
+    }
+    setTheme(localStorage.getItem('km_theme') === 'dark');
+    btnTheme.addEventListener('click', () => setTheme(!htmlEl.classList.contains('dark')));
+
+    // ---------- Palette ----------
+    const CLUSTER_COLORS = ['#059669', '#0284c7', '#d97706', '#7c3aed', '#e11d48', '#0d9488'];
+
+    // ---------- Demo Dataset (80 Mahasiswa) ----------
+    function generateDemoData() {
+      const first = ['Adi','Budi','Citra','Dewi','Eka','Fajar','Gita','Hadi','Indah','Joko','Kartika','Lukman','Maya','Nadia','Omar','Putri','Raka','Sari','Taufik','Wulan'];
+      const last = ['Pratama','Saputra','Wijaya','Lestari','Santoso','Hidayat','Kusuma','Rahman','Nugroho','Puspita','Maulana','Setiawan'];
+      const rows = [];
+      let seed = 42;
+      const rand = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+
+      for (let i = 0; i < 80; i++) {
+        const tier = i < 24 ? 2 : (i < 58 ? 1 : 0);
+        const name = `${first[i % first.length]} ${last[Math.floor(i / 7) % last.length]}`;
+        const nim = `2023${String(i + 1).padStart(3, '0')}`;
+
+        const pastPerf = +(tier === 2 ? 82 + rand() * 16 : tier === 1 ? 68 + rand() * 16 : 50 + rand() * 18).toFixed(1);
+        const credits = Math.round(tier === 2 ? 110 + rand() * 26 : tier === 1 ? 82 + rand() * 28 : 52 + rand() * 30);
+        const lateSub = Math.round(tier === 2 ? rand() * 2 : tier === 1 ? 1 + rand() * 4 : 4 + rand() * 6);
+        const libHours = +(tier === 2 ? 14 + rand() * 14 : tier === 1 ? 6 + rand() * 10 : 1 + rand() * 6).toFixed(1);
+        const mentalScore = +(tier === 2 ? 75 + rand() * 20 : tier === 1 ? 60 + rand() * 22 : 42 + rand() * 22).toFixed(1);
+
+        rows.push({
+          NIM: nim,
+          Nama: name,
+          'Past Academic Performance': pastPerf,
+          'Credits Completed': credits,
+          'Number of Late Submissions': lateSub,
+          'Library Usage Hours': libHours,
+          'Mental Health Score': mentalScore
+        });
+      }
+      return rows;
+    }
+
+    // ---------- App State ----------
+    let rawData = generateDemoData();
+    let numericColumns = [];
+    let selectedFeatures = new Map(); // col -> { enabled: bool, dir: 'high' | 'low' }
+    let labelCol = 'Nama';
+    let idCol = 'NIM';
+    let lastResult = null;
+    let evalCache = [];
+
+    // ---------- CSV Parser ----------
+    function parseCSV(text) {
+      const lines = text.replace(/\r/g, '').split('\n').filter(l => l.trim().length > 0);
+      if (lines.length < 2) return [];
+      const delim = lines[0].includes(';') && !lines[0].includes(',') ? ';' : ',';
+      const splitLine = (line) => {
+        const res = [];
+        let cur = '', inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') { inQ = !inQ; continue; }
+          if (ch === delim && !inQ) { res.push(cur.trim()); cur = ''; }
+          else cur += ch;
+        }
+        res.push(cur.trim());
+        return res;
+      };
+      const headers = splitLine(lines[0]);
+      const data = [];
+      for (let i = 1; i < lines.length; i++) {
+        const vals = splitLine(lines[i]);
+        if (vals.length !== headers.length) continue;
+        const obj = {};
+        headers.forEach((h, idx) => {
+          const v = vals[idx];
+          const num = Number(v.replace(',', '.'));
+          obj[h] = (v !== '' && !Number.isNaN(num)) ? num : v;
+        });
+        data.push(obj);
+      }
+      return data;
+    }
+
+    // ---------- Detect Columns ----------
+    function detectColumns(data) {
+      if (!data.length) return;
+      const keys = Object.keys(data[0]);
+      numericColumns = [];
+      selectedFeatures.clear();
+
+      keys.forEach(k => {
+        const numCount = data.filter(r => typeof r[k] === 'number' && !Number.isNaN(r[k])).length;
+        if (numCount >= Math.max(2, data.length * 0.8)) {
+          numericColumns.push(k);
+          const lowHint = /late|terlambat|absen|alpa|bolos|tunda|pelanggaran|error|utang/i.test(k);
+          selectedFeatures.set(k, { enabled: true, dir: lowHint ? 'low' : 'high' });
+        }
+      });
+
+      const stringKeys = keys.filter(k => !numericColumns.includes(k));
+      labelCol = stringKeys.find(k => /nama|name/i.test(k)) || stringKeys[0] || numericColumns[0] || keys[0];
+      idCol = stringKeys.find(k => /nim|id|kode/i.test(k)) || '';
+
+      renderFeatureList();
+      populateAxisSelects();
+    }
+
+    function renderFeatureList() {
+      const container = document.getElementById('featureList');
+      container.innerHTML = '';
+      numericColumns.forEach(col => {
+        const cfg = selectedFeatures.get(col);
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-emerald-200/80 dark:border-emerald-900/70 bg-emerald-50/30 dark:bg-emerald-950/20';
+        row.innerHTML = `
+          <label class="flex items-center gap-3 min-w-0 cursor-pointer">
+            <input type="checkbox" ${cfg.enabled ? 'checked' : ''} class="w-4 h-4 accent-emerald-600 rounded" />
+            <span class="text-sm font-medium truncate">${col}</span>
+          </label>
+          <select class="text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="high" ${cfg.dir === 'high' ? 'selected' : ''}>Tinggi</option>
+            <option value="low" ${cfg.dir === 'low' ? 'selected' : ''}>Rendah</option>
+          </select>
+        `;
+        const cb = row.querySelector('input');
+        const sel = row.querySelector('select');
+        cb.addEventListener('change', () => { cfg.enabled = cb.checked; populateAxisSelects(); });
+        sel.addEventListener('change', () => { cfg.dir = sel.value; });
+        container.appendChild(row);
+      });
+    }
+
+    function populateAxisSelects() {
+      const active = numericColumns.filter(c => selectedFeatures.get(c)?.enabled);
+      const xSel = document.getElementById('xAxisSelect');
+      const ySel = document.getElementById('yAxisSelect');
+      const prevX = xSel.value;
+      const prevY = ySel.value;
+      xSel.innerHTML = '';
+      ySel.innerHTML = '';
+      active.forEach(c => {
+        xSel.innerHTML += `<option value="${c}">${c}</option>`;
+        ySel.innerHTML += `<option value="${c}">${c}</option>`;
+      });
+      if (active.includes(prevX)) xSel.value = prevX;
+      else if (active[0]) xSel.value = active[0];
+      if (active.includes(prevY)) ySel.value = prevY;
+      else if (active[1]) ySel.value = active[1];
+      else if (active[0]) ySel.value = active[0];
+    }
+
+    // ---------- Math & K-Means++ ----------
+    function zScoreMatrix(data, cols) {
+      const means = {}, stds = {};
+      cols.forEach(c => {
+        const vals = data.map(r => Number(r[c]) || 0);
+        const m = vals.reduce((a, b) => a + b, 0) / vals.length;
+        const v = vals.reduce((a, b) => a + (b - m) ** 2, 0) / vals.length;
+        means[c] = m;
+        stds[c] = Math.sqrt(v) || 1;
+      });
+      const matrix = data.map(r => cols.map(c => ((Number(r[c]) || 0) - means[c]) / stds[c]));
+      return { matrix, means, stds };
+    }
+
+    function dist(a, b) {
+      let s = 0;
+      for (let i = 0; i < a.length; i++) s += (a[i] - b[i]) ** 2;
+      return Math.sqrt(s);
+    }
+
+    function kMeansPlusPlus(points, k, maxIter = 100) {
+      const n = points.length;
+      const d = points[0].length;
+      let seed = 1337;
+      const rand = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+
+      const centroids = [points[Math.floor(rand() * n)].slice()];
+      while (centroids.length < k) {
+        const dists = points.map(p => Math.min(...centroids.map(c => dist(p, c) ** 2)));
+        const sum = dists.reduce((a, b) => a + b, 0);
+        if (sum === 0) { centroids.push(points[Math.floor(rand() * n)].slice()); continue; }
+        let r = rand() * sum;
+        for (let i = 0; i < n; i++) {
+          r -= dists[i];
+          if (r <= 0) { centroids.push(points[i].slice()); break; }
+        }
+        if (centroids.length < k) centroids.push(points[n - 1].slice());
+      }
+
+      let labels = new Array(n).fill(0);
+      for (let iter = 0; iter < maxIter; iter++) {
+        let changed = false;
+        for (let i = 0; i < n; i++) {
+          let best = 0, bestD = Infinity;
+          for (let c = 0; c < k; c++) {
+            const dc = dist(points[i], centroids[c]);
+            if (dc < bestD) { bestD = dc; best = c; }
+          }
+          if (labels[i] !== best) { labels[i] = best; changed = true; }
+        }
+        if (!changed) break;
+
+        const sums = Array.from({ length: k }, () => new Array(d).fill(0));
+        const counts = new Array(k).fill(0);
+        for (let i = 0; i < n; i++) {
+          counts[labels[i]]++;
+          for (let j = 0; j < d; j++) sums[labels[i]][j] += points[i][j];
+        }
+        for (let c = 0; c < k; c++) {
+          if (counts[c] > 0) centroids[c] = sums[c].map(v => v / counts[c]);
+        }
+      }
+      return { labels, centroids };
+    }
+
+    function silhouetteScore(points, labels, k) {
+      const n = points.length;
+      if (k < 2 || n <= k) return 0;
+      let total = 0;
+      for (let i = 0; i < n; i++) {
+        const ci = labels[i];
+        let aSum = 0, aCnt = 0;
+        const bSums = new Array(k).fill(0);
+        const bCnts = new Array(k).fill(0);
+        for (let j = 0; j < n; j++) {
+          if (i === j) continue;
+          const d = dist(points[i], points[j]);
+          if (labels[j] === ci) { aSum += d; aCnt++; }
+          else { bSums[labels[j]] += d; bCnts[labels[j]]++; }
+        }
+        const a = aCnt > 0 ? aSum / aCnt : 0;
+        let b = Infinity;
+        for (let c = 0; c < k; c++) {
+          if (c !== ci && bCnts[c] > 0) b = Math.min(b, bSums[c] / bCnts[c]);
+        }
+        if (b === Infinity) b = 0;
+        const s = Math.max(a, b) === 0 ? 0 : (b - a) / Math.max(a, b);
+        total += s;
+      }
+      return total / n;
+    }
+
+    function daviesBouldinIndex(points, labels, centroids, k) {
+      if (k < 2) return 0;
+      const scatter = new Array(k).fill(0);
+      const counts = new Array(k).fill(0);
+      for (let i = 0; i < points.length; i++) {
+        const c = labels[i];
+        scatter[c] += dist(points[i], centroids[c]);
+        counts[c]++;
+      }
+      for (let c = 0; c < k; c++) scatter[c] = counts[c] > 0 ? scatter[c] / counts[c] : 0;
+
+      let dbSum = 0;
+      for (let i = 0; i < k; i++) {
+        let maxR = 0;
+        for (let j = 0; j < k; j++) {
+          if (i === j) continue;
+          const cd = dist(centroids[i], centroids[j]);
+          if (cd > 0) maxR = Math.max(maxR, (scatter[i] + scatter[j]) / cd);
+        }
+        dbSum += maxR;
+      }
+      return dbSum / k;
+    }
+
+    // ---------- Run Clustering ----------
+    function runAnalysis() {
+      const cols = numericColumns.filter(c => selectedFeatures.get(c)?.enabled);
+      const statusMsg = document.getElementById('statusMsg');
+      if (cols.length < 2) {
+        statusMsg.textContent = 'Pilih minimal 2 variabel numerik.';
+        statusMsg.className = 'text-xs text-rose-500 font-medium';
+        return;
+      }
+
+      const { matrix } = zScoreMatrix(rawData, cols);
+      const maxK = Math.min(6, rawData.length - 1);
+      evalCache = [];
+
+      for (let k = 2; k <= maxK; k++) {
+        const km = kMeansPlusPlus(matrix, k);
+        const sil = silhouetteScore(matrix, km.labels, k);
+        const dbi = daviesBouldinIndex(matrix, km.labels, km.centroids, k);
+        evalCache.push({ k, sil, dbi, labels: km.labels, centroids: km.centroids });
+      }
+
+      const bestEval = evalCache.reduce((best, cur) => (cur.sil > best.sil ? cur : best), evalCache[0]);
+      const kMode = document.getElementById('kSelect').value;
+      const chosenK = kMode === 'auto' ? bestEval.k : Math.min(Number(kMode), maxK);
+      const chosen = evalCache.find(e => e.k === chosenK) || bestEval;
+
+      // Compute composite score per student & per cluster
+      const records = rawData.map((row, idx) => {
+        let score = 0;
+        cols.forEach((c, j) => {
+          const dir = selectedFeatures.get(c).dir;
+          score += (dir === 'low' ? -1 : 1) * matrix[idx][j];
+        });
+        score /= cols.length;
+        return {
+          ...row,
+          _rawCluster: chosen.labels[idx],
+          _score: +score.toFixed(3)
+        };
+      });
+
+      // Rank clusters so Cluster 1 = Terbaik
+      const clusterStats = [];
+      for (let c = 0; c < chosen.k; c++) {
+        const members = records.filter(r => r._rawCluster === c);
+        const avgScore = members.reduce((a, b) => a + b._score, 0) / (members.length || 1);
+        clusterStats.push({ raw: c, avgScore, count: members.length });
+      }
+      clusterStats.sort((a, b) => b.avgScore - a.avgScore);
+      const remap = {};
+      clusterStats.forEach((cs, idx) => { remap[cs.raw] = idx; });
+
+      records.forEach(r => {
+        r._cluster = remap[r._rawCluster];
+        r._label = r._cluster === 0 ? 'Terbaik' : (r._cluster === chosen.k - 1 ? 'Perlu Pembinaan' : `Klaster ${r._cluster + 1}`);
+      });
+      records.sort((a, b) => b._score - a._score);
+
+      lastResult = { cols, chosen, bestEval, records, clusterStats, remap };
+
+      document.getElementById('kpiTotal').textContent = records.length;
+      document.getElementById('kpiK').textContent = chosen.k;
+      document.getElementById('kpiSil').textContent = chosen.sil.toFixed(3);
+      document.getElementById('kpiDBI').textContent = chosen.dbi.toFixed(3);
+      statusMsg.textContent = `Selesai! ${records.length} data dikelompokkan menjadi K=${chosen.k}.`;
+      statusMsg.className = 'text-xs text-emerald-600 dark:text-emerald-400 font-medium';
+
+      renderEvalTable();
+      renderClusterSummary();
+      renderClusterFilter();
+      renderScatter();
+      renderResultTable();
+    }
+
+    function renderEvalTable() {
+      const tbody = document.getElementById('evalTableBody');
+      tbody.innerHTML = '';
+      evalCache.forEach(e => {
+        const isBest = e.k === lastResult.bestEval.k;
+        const isChosen = e.k === lastResult.chosen.k;
+        const tr = document.createElement('tr');
+        tr.className = isChosen ? 'bg-emerald-50/70 dark:bg-emerald-950/30 font-semibold' : '';
+        tr.innerHTML = `
+          <td class="py-2 pr-2">K = ${e.k}</td>
+          <td class="py-2 px-2">${e.sil.toFixed(3)}</td>
+          <td class="py-2 px-2">${e.dbi.toFixed(3)}</td>
+          <td class="py-2 pl-2 text-right">
+            ${isBest ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">Optimal</span>' : (isChosen ? '<span class="text-[10px] text-slate-500">Aktif</span>' : '-')}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderClusterSummary() {
+      const box = document.getElementById('clusterSummary');
+      box.innerHTML = '';
+      for (let c = 0; c < lastResult.chosen.k; c++) {
+        const members = lastResult.records.filter(r => r._cluster === c);
+        const color = CLUSTER_COLORS[c % CLUSTER_COLORS.length];
+        const title = c === 0 ? 'Terbaik' : (c === lastResult.chosen.k - 1 ? 'Perlu Pembinaan' : `Klaster ${c + 1}`);
+        const avgs = lastResult.cols.slice(0, 3).map(col => {
+          const avg = members.reduce((a, b) => a + Number(b[col]), 0) / (members.length || 1);
+          return `${col.split(' ')[0]}: <strong>${avg.toFixed(1)}</strong>`;
+        }).join(' · ');
+
+        const div = document.createElement('div');
+        div.className = 'p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 text-xs';
+        div.innerHTML = `
+          <div class="flex items-center justify-between mb-1">
+            <span class="flex items-center gap-2 font-semibold">
+              <span class="w-2.5 h-2.5 rounded-full" style="background:${color}"></span>
+              Klaster ${c + 1} — ${title}
+            </span>
+            <span class="text-slate-500">${members.length} mhs</span>
+          </div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${avgs}</div>
+        `;
+        box.appendChild(div);
+      }
+    }
+
+    function renderClusterFilter() {
+      const sel = document.getElementById('filterCluster');
+      sel.innerHTML = '<option value="all">Semua Klaster</option>';
+      for (let c = 0; c < lastResult.chosen.k; c++) {
+        const title = c === 0 ? 'Terbaik' : (c === lastResult.chosen.k - 1 ? 'Perlu Pembinaan' : `Klaster ${c + 1}`);
+        sel.innerHTML += `<option value="${c}">Klaster ${c + 1} (${title})</option>`;
+      }
+    }
+
+    // ---------- Scatter Plot SVG ----------
+    function renderScatter() {
+      if (!lastResult) return;
+      const svg = document.getElementById('scatterSvg');
+      const tooltip = document.getElementById('scatterTooltip');
+      const xCol = document.getElementById('xAxisSelect').value;
+      const yCol = document.getElementById('yAxisSelect').value;
+      const isDark = htmlEl.classList.contains('dark');
+
+      const W = 640, H = 360, padL = 56, padR = 24, padT = 20, padB = 46;
+      const pw = W - padL - padR, ph = H - padT - padB;
+
+      const xs = lastResult.records.map(r => Number(r[xCol]));
+      const ys = lastResult.records.map(r => Number(r[yCol]));
+      const minX = Math.min(...xs), maxX = Math.max(...xs);
+      const minY = Math.min(...ys), maxY = Math.max(...ys);
+      const spanX = (maxX - minX) || 1, spanY = (maxY - minY) || 1;
+
+      const mapX = v => padL + ((v - minX) / spanX) * pw;
+      const mapY = v => padT + ph - ((v - minY) / spanY) * ph;
+
+      const gridColor = isDark ? '#1e293b' : '#e2e8f0';
+      const textColor = isDark ? '#94a3b8' : '#64748b';
+
+      let html = '';
+      for (let i = 0; i <= 4; i++) {
+        const gy = padT + (ph / 4) * i;
+        const valY = (maxY - (spanY / 4) * i).toFixed(1);
+        html += `<line x1="${padL}" y1="${gy}" x2="${W - padR}" y2="${gy}" stroke="${gridColor}" stroke-width="1" />`;
+        html += `<text x="${padL - 8}" y="${gy + 4}" text-anchor="end" fill="${textColor}" font-size="10">${valY}</text>`;
+
+        const gx = padL + (pw / 4) * i;
+        const valX = (minX + (spanX / 4) * i).toFixed(1);
+        html += `<line x1="${gx}" y1="${padT}" x2="${gx}" y2="${padT + ph}" stroke="${gridColor}" stroke-width="1" />`;
+        html += `<text x="${gx}" y="${H - padB + 16}" text-anchor="middle" fill="${textColor}" font-size="10">${valX}</text>`;
+      }
+
+      html += `<text x="${padL + pw / 2}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="11" font-weight="600">${xCol}</text>`;
+      html += `<text transform="translate(15, ${padT + ph / 2}) rotate(-90)" text-anchor="middle" fill="${textColor}" font-size="11" font-weight="600">${yCol}</text>`;
+
+      lastResult.records.forEach((r, idx) => {
+        const cx = mapX(Number(r[xCol]));
+        const cy = mapY(Number(r[yCol]));
+        const color = CLUSTER_COLORS[r._cluster % CLUSTER_COLORS.length];
+        html += `<circle data-idx="${idx}" cx="${cx}" cy="${cy}" r="5.5" fill="${color}" fill-opacity="0.85" stroke="${isDark ? '#0f172a' : '#ffffff'}" stroke-width="1.5" class="cursor-pointer hover:opacity-100" />`;
+      });
+
+      svg.innerHTML = html;
+
+      svg.querySelectorAll('circle').forEach(dot => {
+        dot.addEventListener('mouseenter', (ev) => {
+          const r = lastResult.records[Number(dot.dataset.idx)];
+          tooltip.innerHTML = `
+            <div class="font-semibold text-emerald-300">${r[labelCol]} ${idCol ? `(${r[idCol]})` : ''}</div>
+            <div>Klaster ${r._cluster + 1} (${r._label}) · Skor: <strong>${r._score}</strong></div>
+            <div>${xCol}: <strong>${r[xCol]}</strong></div>
+            <div>${yCol}: <strong>${r[yCol]}</strong></div>
+          `;
+          tooltip.classList.remove('hidden');
+        });
+        dot.addEventListener('mousemove', (ev) => {
+          const rect = svg.getBoundingClientRect();
+          tooltip.style.left = `${Math.min(rect.width - 180, Math.max(8, ev.clientX - rect.left + 12))}px`;
+          tooltip.style.top = `${Math.max(8, ev.clientY - rect.top - 10)}px`;
+        });
+        dot.addEventListener('mouseleave', () => tooltip.classList.add('hidden'));
+      });
+
+      const legend = document.getElementById('clusterLegend');
+      legend.innerHTML = '';
+      for (let c = 0; c < lastResult.chosen.k; c++) {
+        const color = CLUSTER_COLORS[c % CLUSTER_COLORS.length];
+        const title = c === 0 ? 'Terbaik' : (c === lastResult.chosen.k - 1 ? 'Perlu Pembinaan' : `Klaster ${c + 1}`);
+        legend.innerHTML += `<span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:${color}"></span>Klaster ${c + 1} (${title})</span>`;
+      }
+    }
+
+    // ---------- Ranking Table ----------
+    function renderResultTable() {
+      if (!lastResult) return;
+      const q = document.getElementById('searchInput').value.toLowerCase();
+      const fc = document.getElementById('filterCluster').value;
+
+      const filtered = lastResult.records.filter(r => {
+        const matchCluster = fc === 'all' || String(r._cluster) === fc;
+        const text = `${r[labelCol] || ''} ${idCol ? r[idCol] : ''}`.toLowerCase();
+        return matchCluster && text.includes(q);
+      });
+
+      const thead = document.getElementById('resultThead');
+      const cols = lastResult.cols.slice(0, 4);
+      thead.innerHTML = `
+        <tr>
+          <th class="py-2.5 px-3 font-medium">#</th>
+          ${idCol ? `<th class="py-2.5 px-3 font-medium">${idCol}</th>` : ''}
+          <th class="py-2.5 px-3 font-medium">${labelCol}</th>
+          <th class="py-2.5 px-3 font-medium">Klaster</th>
+          <th class="py-2.5 px-3 font-medium">Skor</th>
+          ${cols.map(c => `<th class="py-2.5 px-3 font-medium">${c}</th>`).join('')}
+        </tr>
+      `;
+
+      const tbody = document.getElementById('resultTbody');
+      tbody.innerHTML = '';
+      filtered.forEach((r, idx) => {
+        const color = CLUSTER_COLORS[r._cluster % CLUSTER_COLORS.length];
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50 dark:hover:bg-slate-800/40 transition';
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 font-medium text-slate-400">${idx + 1}</td>
+          ${idCol ? `<td class="py-2.5 px-3 font-mono text-[11px]">${r[idCol]}</td>` : ''}
+          <td class="py-2.5 px-3 font-semibold">${r[labelCol]}</td>
+          <td class="py-2.5 px-3">
+            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background:${color}22;color:${color}">
+              <span class="w-1.5 h-1.5 rounded-full" style="background:${color}"></span>
+              ${r._label}
+            </span>
+          </td>
+          <td class="py-2.5 px-3 font-mono font-semibold">${r._score.toFixed(3)}</td>
+          ${cols.map(c => `<td class="py-2.5 px-3">${r[c]}</td>`).join('')}
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // ---------- Export CSV ----------
+    document.getElementById('btnExportCsv').addEventListener('click', () => {
+      if (!lastResult) return;
+      const headers = ['Peringkat', ...(idCol ? [idCol] : []), labelCol, 'Klaster', 'Kategori', 'Skor', ...lastResult.cols];
+      const rows = lastResult.records.map((r, i) => [
+        i + 1,
+        ...(idCol ? [r[idCol]] : []),
+        `"${String(r[labelCol]).replace(/"/g, '""')}"`,
+        r._cluster + 1,
+        `"${r._label}"`,
+        r._score,
+        ...lastResult.cols.map(c => r[c])
+      ].join(','));
+      const csv = [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'hasil_kmeans_mahasiswa_terbaik.csv';
+      a.click();
+    });
+
+    document.getElementById('btnDownloadTemplate').addEventListener('click', () => {
+      const headers = Object.keys(rawData[0]);
+      const rows = rawData.map(r => headers.map(h => r[h]).join(','));
+      const blob = new Blob([[headers.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'contoh_data_mahasiswa.csv';
+      a.click();
+    });
+
+    // ---------- Upload Handlers ----------
+    function handleFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const parsed = parseCSV(e.target.result);
+        if (!parsed.length) {
+          alert('File CSV kosong atau format tidak sesuai.');
+          return;
+        }
+        rawData = parsed;
+        document.getElementById('datasetInfo').textContent = `${file.name} (${parsed.length} baris)`;
+        detectColumns(rawData);
+        runAnalysis();
+      };
+      reader.readAsText(file);
+    }
+
+    document.getElementById('csvInput').addEventListener('change', e => handleFile(e.target.files[0]));
+    const dropZone = document.getElementById('dropZone');
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('border-emerald-500'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('border-emerald-500'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('border-emerald-500');
+      handleFile(e.dataTransfer.files[0]);
+    });
+
+    document.getElementById('btnResetDemo').addEventListener('click', () => {
+      rawData = generateDemoData();
+      document.getElementById('datasetInfo').textContent = 'Demo 80 Mahasiswa';
+      detectColumns(rawData);
+      runAnalysis();
+    });
+
+    document.getElementById('btnRun').addEventListener('click', runAnalysis);
+    document.getElementById('kSelect').addEventListener('change', runAnalysis);
+    document.getElementById('xAxisSelect').addEventListener('change', renderScatter);
+    document.getElementById('yAxisSelect').addEventListener('change', renderScatter);
+    document.getElementById('searchInput').addEventListener('input', renderResultTable);
+    document.getElementById('filterCluster').addEventListener('change', renderResultTable);
+
+    // Init
+    detectColumns(rawData);
+    runAnalysis();
+  </script>
+</body>
+</html>

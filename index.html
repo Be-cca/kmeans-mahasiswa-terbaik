@@ -83,7 +83,7 @@
             1. Sumber Dataset
           </h2>
           <p class="text-xs text-slate-500 dark:text-slate-400">
-            Gunakan dataset dari Kaggle atau unggah file CSV Anda sendiri. Semua proses berjalan 100% di browser.
+            Gunakan dataset dari Kaggle (<strong>student_management_dataset.csv</strong>) atau unggah file CSV Anda sendiri. Semua proses berjalan 100% di browser.
           </p>
         </div>
 
@@ -102,7 +102,7 @@
 
         <div class="flex items-center justify-between text-xs pt-1 border-t border-slate-100 dark:border-slate-800">
           <span class="text-slate-500 dark:text-slate-400">
-            Dataset aktif: <strong id="datasetInfo" class="text-slate-800 dark:text-slate-200">Dataset Kaggle (80)</strong>
+            Dataset aktif: <strong id="datasetInfo" class="text-slate-800 dark:text-slate-200">Memuat...</strong>
           </span>
           <button id="btnUseKaggle" type="button" class="text-emerald-600 dark:text-emerald-400 hover:underline font-medium">
             Gunakan Dataset (Kaggle)
@@ -229,7 +229,7 @@
           <p class="text-xs text-slate-500 dark:text-slate-400">Skor komposit dihitung dari rata-rata Z-score yang disesuaikan arah nilai.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <input id="searchInput" type="text" placeholder="Cari nama / NIM..." class="text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <input id="searchInput" type="text" placeholder="Cari nama / ID..." class="text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
           <select id="filterCluster" class="text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5">
             <option value="all">Semua Klaster</option>
           </select>
@@ -253,8 +253,8 @@
     let rawData = [];
     let numericColumns = [];
     let selectedFeatures = new Map(); // col -> { enabled: bool, dir: 'high' | 'low' }
-    let labelCol = 'Nama';
-    let idCol = 'NIM';
+    let labelCol = 'Student_ID';
+    let idCol = '';
     let lastResult = null;
     let evalCache = [];
 
@@ -284,7 +284,7 @@
     setTheme(localStorage.getItem('km_theme') === 'dark');
     btnTheme.addEventListener('click', () => setTheme(!htmlEl.classList.contains('dark')));
 
-    // ---------- Dataset Kaggle (80 Mahasiswa) ----------
+    // ---------- Fallback Demo Dataset (jika CSV tidak ditemukan) ----------
     function generateDemoData() {
       const first = ['Adi','Budi','Citra','Dewi','Eka','Fajar','Gita','Hadi','Indah','Joko','Kartika','Lukman','Maya','Nadia','Omar','Putri','Raka','Sari','Taufik','Wulan'];
       const last = ['Pratama','Saputra','Wijaya','Lestari','Santoso','Hidayat','Kusuma','Rahman','Nugroho','Puspita','Maulana','Setiawan'];
@@ -297,26 +297,19 @@
         const name = `${first[i % first.length]} ${last[Math.floor(i / 7) % last.length]}`;
         const nim = `2023${String(i + 1).padStart(3, '0')}`;
 
-        const pastPerf = +(tier === 2 ? 82 + rand() * 16 : tier === 1 ? 68 + rand() * 16 : 50 + rand() * 18).toFixed(1);
-        const credits = Math.round(tier === 2 ? 110 + rand() * 26 : tier === 1 ? 82 + rand() * 28 : 52 + rand() * 30);
-        const lateSub = Math.round(tier === 2 ? rand() * 2 : tier === 1 ? 1 + rand() * 4 : 4 + rand() * 6);
-        const libHours = +(tier === 2 ? 14 + rand() * 14 : tier === 1 ? 6 + rand() * 10 : 1 + rand() * 6).toFixed(1);
-        const mentalScore = +(tier === 2 ? 75 + rand() * 20 : tier === 1 ? 60 + rand() * 22 : 42 + rand() * 22).toFixed(1);
-
         rows.push({
-          NIM: nim,
+          Student_ID: nim,
           Nama: name,
-          'Past Academic Performance': pastPerf,
-          'Credits Completed': credits,
-          'Number of Late Submissions': lateSub,
-          'Library Usage Hours': libHours,
-          'Mental Health Score': mentalScore
+          GPA: +(tier === 2 ? 3.4 + rand() * 0.6 : tier === 1 ? 2.6 + rand() * 0.8 : 1.6 + rand() * 1.0).toFixed(2),
+          Current_Semester_Performance: Math.round(tier === 2 ? 82 + rand() * 16 : tier === 1 ? 68 + rand() * 16 : 50 + rand() * 18),
+          Credits_Completed: Math.round(tier === 2 ? 95 + rand() * 25 : tier === 1 ? 60 + rand() * 35 : 15 + rand() * 45),
+          Number_of_Late_Submissions: Math.round(tier === 2 ? rand() * 2 : tier === 1 ? 2 + rand() * 4 : 5 + rand() * 4),
+          Library_Usage_Hours: +(tier === 2 ? 10 + rand() * 5 : tier === 1 ? 5 + rand() * 5 : 0.5 + rand() * 4.5).toFixed(1),
+          Mental_Health_Score: +(tier === 2 ? 7.2 + rand() * 2.7 : tier === 1 ? 4.5 + rand() * 3.0 : 1.5 + rand() * 3.0).toFixed(1)
         });
       }
       return rows;
     }
-
-    rawData = generateDemoData();
 
     // ---------- CSV Parser ----------
     function parseCSV(text) {
@@ -359,17 +352,19 @@
       selectedFeatures.clear();
 
       keys.forEach(k => {
+        // Lewati kolom ID agar tidak masuk ke perhitungan klaster
+        if (/^student_?id$|^id$|^nim$/i.test(k)) return;
         const numCount = data.filter(r => typeof r[k] === 'number' && !Number.isNaN(r[k])).length;
         if (numCount >= Math.max(2, data.length * 0.8)) {
           numericColumns.push(k);
-          const lowHint = /late|terlambat|absen|alpa|bolos|tunda|pelanggaran|error|utang/i.test(k);
+          const lowHint = /late|terlambat|fail|gagal|disciplinary|absen|alpa|bolos|dropout|tunda|pelanggaran|error|utang/i.test(k);
           selectedFeatures.set(k, { enabled: true, dir: lowHint ? 'low' : 'high' });
         }
       });
 
       const stringKeys = keys.filter(k => !numericColumns.includes(k));
-      labelCol = stringKeys.find(k => /nama|name/i.test(k)) || stringKeys[0] || numericColumns[0] || keys[0];
-      idCol = stringKeys.find(k => /nim|id|kode/i.test(k)) || '';
+      idCol = keys.find(k => /^student_?id$|^nim$|^id$/i.test(k)) || '';
+      labelCol = stringKeys.find(k => /nama|name/i.test(k)) || idCol || stringKeys[0] || keys[0];
 
       renderFeatureList();
       populateAxisSelects();
@@ -385,7 +380,7 @@
         row.innerHTML = `
           <label class="flex items-center gap-3 min-w-0 cursor-pointer">
             <input type="checkbox" ${cfg.enabled ? 'checked' : ''} class="w-4 h-4 accent-emerald-600 rounded" />
-            <span class="text-sm font-medium truncate">${col}</span>
+            <span class="text-sm font-medium truncate">${col.replace(/_/g, ' ')}</span>
           </label>
           <select class="text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500">
             <option value="high" ${cfg.dir === 'high' ? 'selected' : ''}>Tinggi</option>
@@ -409,12 +404,16 @@
       xSel.innerHTML = '';
       ySel.innerHTML = '';
       active.forEach(c => {
-        xSel.innerHTML += `<option value="${c}">${c}</option>`;
-        ySel.innerHTML += `<option value="${c}">${c}</option>`;
+        const label = c.replace(/_/g, ' ');
+        xSel.innerHTML += `<option value="${c}">${label}</option>`;
+        ySel.innerHTML += `<option value="${c}">${label}</option>`;
       });
       if (active.includes(prevX)) xSel.value = prevX;
+      else if (active.includes('GPA')) xSel.value = 'GPA';
       else if (active[0]) xSel.value = active[0];
+
       if (active.includes(prevY)) ySel.value = prevY;
+      else if (active.includes('Current_Semester_Performance')) ySel.value = 'Current_Semester_Performance';
       else if (active[1]) ySel.value = active[1];
       else if (active[0]) ySel.value = active[0];
     }
@@ -488,12 +487,15 @@
       const n = points.length;
       if (k < 2 || n <= k) return 0;
       let total = 0;
-      for (let i = 0; i < n; i++) {
+      // Untuk dataset besar (>300 baris), gunakan sampling agar tetap cepat di browser
+      const step = n > 300 ? Math.ceil(n / 250) : 1;
+      let sampled = 0;
+      for (let i = 0; i < n; i += step) {
         const ci = labels[i];
         let aSum = 0, aCnt = 0;
         const bSums = new Array(k).fill(0);
         const bCnts = new Array(k).fill(0);
-        for (let j = 0; j < n; j++) {
+        for (let j = 0; j < n; j += step) {
           if (i === j) continue;
           const d = dist(points[i], points[j]);
           if (labels[j] === ci) { aSum += d; aCnt++; }
@@ -507,8 +509,9 @@
         if (b === Infinity) b = 0;
         const s = Math.max(a, b) === 0 ? 0 : (b - a) / Math.max(a, b);
         total += s;
+        sampled++;
       }
-      return total / n;
+      return sampled > 0 ? total / sampled : 0;
     }
 
     function daviesBouldinIndex(points, labels, centroids, k) {
@@ -636,7 +639,7 @@
         const title = c === 0 ? 'Terbaik' : (c === lastResult.chosen.k - 1 ? 'Perlu Pembinaan' : `Klaster ${c + 1}`);
         const avgs = lastResult.cols.slice(0, 3).map(col => {
           const avg = members.reduce((a, b) => a + Number(b[col]), 0) / (members.length || 1);
-          return `${col.split(' ')[0]}: <strong>${avg.toFixed(1)}</strong>`;
+          return `${col.replace(/_/g, ' ').split(' ')[0]}: <strong>${avg.toFixed(1)}</strong>`;
         }).join(' · ');
 
         const div = document.createElement('div');
@@ -701,14 +704,14 @@
         html += `<text x="${gx}" y="${H - padB + 16}" text-anchor="middle" fill="${textColor}" font-size="10">${valX}</text>`;
       }
 
-      html += `<text x="${padL + pw / 2}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="11" font-weight="600">${xCol}</text>`;
-      html += `<text transform="translate(15, ${padT + ph / 2}) rotate(-90)" text-anchor="middle" fill="${textColor}" font-size="11" font-weight="600">${yCol}</text>`;
+      html += `<text x="${padL + pw / 2}" y="${H - 8}" text-anchor="middle" fill="${textColor}" font-size="11" font-weight="600">${xCol.replace(/_/g, ' ')}</text>`;
+      html += `<text transform="translate(15, ${padT + ph / 2}) rotate(-90)" text-anchor="middle" fill="${textColor}" font-size="11" font-weight="600">${yCol.replace(/_/g, ' ')}</text>`;
 
       lastResult.records.forEach((r, idx) => {
         const cx = mapX(Number(r[xCol]));
         const cy = mapY(Number(r[yCol]));
         const color = CLUSTER_COLORS[r._cluster % CLUSTER_COLORS.length];
-        html += `<circle data-idx="${idx}" cx="${cx}" cy="${cy}" r="5.5" fill="${color}" fill-opacity="0.85" stroke="${isDark ? '#0f172a' : '#ffffff'}" stroke-width="1.5" class="cursor-pointer hover:opacity-100" />`;
+        html += `<circle data-idx="${idx}" cx="${cx}" cy="${cy}" r="4.2" fill="${color}" fill-opacity="0.78" stroke="${isDark ? '#0f172a' : '#ffffff'}" stroke-width="1" class="cursor-pointer hover:opacity-100" />`;
       });
 
       svg.innerHTML = html;
@@ -716,11 +719,12 @@
       svg.querySelectorAll('circle').forEach(dot => {
         dot.addEventListener('mouseenter', () => {
           const r = lastResult.records[Number(dot.dataset.idx)];
+          const headText = labelCol === idCol ? `ID: ${r[idCol]}` : `${r[labelCol]} ${idCol ? `(${r[idCol]})` : ''}`;
           tooltip.innerHTML = `
-            <div class="font-semibold text-emerald-300">${r[labelCol]} ${idCol ? `(${r[idCol]})` : ''}</div>
+            <div class="font-semibold text-emerald-300">${headText}</div>
             <div>Klaster ${r._cluster + 1} (${r._label}) · Skor: <strong>${r._score}</strong></div>
-            <div>${xCol}: <strong>${r[xCol]}</strong></div>
-            <div>${yCol}: <strong>${r[yCol]}</strong></div>
+            <div>${xCol.replace(/_/g, ' ')}: <strong>${r[xCol]}</strong></div>
+            <div>${yCol.replace(/_/g, ' ')}: <strong>${r[yCol]}</strong></div>
           `;
           tooltip.classList.remove('hidden');
         });
@@ -755,26 +759,27 @@
 
       const thead = document.getElementById('resultThead');
       const cols = lastResult.cols.slice(0, 4);
+      const showSeparateId = idCol && idCol !== labelCol;
       thead.innerHTML = `
         <tr>
           <th class="py-2.5 px-3 font-medium">#</th>
-          ${idCol ? `<th class="py-2.5 px-3 font-medium">${idCol}</th>` : ''}
-          <th class="py-2.5 px-3 font-medium">${labelCol}</th>
+          ${showSeparateId ? `<th class="py-2.5 px-3 font-medium">${idCol.replace(/_/g, ' ')}</th>` : ''}
+          <th class="py-2.5 px-3 font-medium">${labelCol.replace(/_/g, ' ')}</th>
           <th class="py-2.5 px-3 font-medium">Klaster</th>
           <th class="py-2.5 px-3 font-medium">Skor</th>
-          ${cols.map(c => `<th class="py-2.5 px-3 font-medium">${c}</th>`).join('')}
+          ${cols.map(c => `<th class="py-2.5 px-3 font-medium">${c.replace(/_/g, ' ')}</th>`).join('')}
         </tr>
       `;
 
       const tbody = document.getElementById('resultTbody');
       tbody.innerHTML = '';
-      filtered.forEach((r, idx) => {
+      filtered.slice(0, 100).forEach((r, idx) => {
         const color = CLUSTER_COLORS[r._cluster % CLUSTER_COLORS.length];
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-slate-50 dark:hover:bg-slate-800/40 transition';
         tr.innerHTML = `
           <td class="py-2.5 px-3 font-medium text-slate-400">${idx + 1}</td>
-          ${idCol ? `<td class="py-2.5 px-3 font-mono text-[11px]">${r[idCol]}</td>` : ''}
+          ${showSeparateId ? `<td class="py-2.5 px-3 font-mono text-[11px]">${r[idCol]}</td>` : ''}
           <td class="py-2.5 px-3 font-semibold">${r[labelCol]}</td>
           <td class="py-2.5 px-3">
             <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background:${color}22;color:${color}">
@@ -783,7 +788,7 @@
             </span>
           </td>
           <td class="py-2.5 px-3 font-mono font-semibold">${r._score.toFixed(3)}</td>
-          ${cols.map(c => `<td class="py-2.5 px-3">${r[c]}</td>`).join('')}
+          ${cols.map(c => `<td class="py-2.5 px-3">${typeof r[c] === 'number' ? Number(r[c].toFixed(2)) : r[c]}</td>`).join('')}
         `;
         tbody.appendChild(tr);
       });
@@ -792,10 +797,11 @@
     // ---------- Export CSV ----------
     document.getElementById('btnExportCsv').addEventListener('click', () => {
       if (!lastResult) return;
-      const headers = ['Peringkat', ...(idCol ? [idCol] : []), labelCol, 'Klaster', 'Kategori', 'Skor', ...lastResult.cols];
+      const showSeparateId = idCol && idCol !== labelCol;
+      const headers = ['Peringkat', ...(showSeparateId ? [idCol] : []), labelCol, 'Klaster', 'Kategori', 'Skor', ...lastResult.cols];
       const rows = lastResult.records.map((r, i) => [
         i + 1,
-        ...(idCol ? [r[idCol]] : []),
+        ...(showSeparateId ? [r[idCol]] : []),
         `"${String(r[labelCol]).replace(/"/g, '""')}"`,
         r._cluster + 1,
         `"${r._label}"`,
@@ -838,12 +844,33 @@
       handleFile(e.dataTransfer.files[0]);
     });
 
-    // ---------- Load Dataset (Kaggle) ----------
-    function loadKaggleDataset() {
-      rawData = generateDemoData();
-      document.getElementById('datasetInfo').textContent = 'Dataset Kaggle (80)';
-      detectColumns(rawData);
-      runAnalysis();
+    // ---------- Load Dataset (Kaggle) via fetch ----------
+    async function loadKaggleDataset() {
+      const infoEl = document.getElementById('datasetInfo');
+      const statusMsg = document.getElementById('statusMsg');
+      infoEl.textContent = 'Memuat student_management_dataset.csv...';
+      statusMsg.textContent = 'Mengambil data dari server...';
+
+      try {
+        const res = await fetch('student_management_dataset.csv');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        const parsed = parseCSV(text);
+        if (!parsed.length) throw new Error('CSV kosong');
+
+        rawData = parsed;
+        infoEl.textContent = `student_management_dataset.csv (${parsed.length} baris)`;
+        detectColumns(rawData);
+        runAnalysis();
+      } catch (err) {
+        // Fallback jika dibuka lokal tanpa server atau file belum diunggah ke GitHub
+        rawData = generateDemoData();
+        infoEl.textContent = `Demo Lokal (80) — file Kaggle belum ditemukan`;
+        statusMsg.textContent = 'Pastikan student_management_dataset.csv sejajar dengan index.html di GitHub.';
+        statusMsg.className = 'text-xs text-amber-600 dark:text-amber-400 font-medium';
+        detectColumns(rawData);
+        runAnalysis();
+      }
     }
 
     document.getElementById('btnUseKaggle').addEventListener('click', loadKaggleDataset);
@@ -857,8 +884,7 @@
     document.getElementById('filterCluster').addEventListener('change', renderResultTable);
 
     // Init
-    detectColumns(rawData);
-    runAnalysis();
+    loadKaggleDataset();
   </script>
 </body>
 </html>

@@ -63,7 +63,7 @@
 
       <div class="flex items-center gap-2 shrink-0">
         <button id="btnResetDemo" type="button" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
-          Dataset Bawaan (80)
+          Gunakan Dataset (Kaggle)
         </button>
         <button id="btnTheme" type="button" aria-label="Ganti Tema" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
           <span id="themeIcon">🌙</span>
@@ -83,7 +83,7 @@
             1. Sumber Dataset
           </h2>
           <p class="text-xs text-slate-500 dark:text-slate-400">
-            Gunakan dataset bawaan (80 mahasiswa) atau unggah file CSV Anda sendiri. Semua proses berjalan 100% di browser.
+            Gunakan dataset dari Kaggle atau unggah file CSV Anda sendiri. Semua proses berjalan 100% di browser.
           </p>
         </div>
 
@@ -102,10 +102,10 @@
 
         <div class="flex items-center justify-between text-xs pt-1 border-t border-slate-100 dark:border-slate-800">
           <span class="text-slate-500 dark:text-slate-400">
-            Dataset aktif: <strong id="datasetInfo" class="text-slate-800 dark:text-slate-200">Demo 80 Mahasiswa</strong>
+            Dataset aktif: <strong id="datasetInfo" class="text-slate-800 dark:text-slate-200">Dataset Kaggle (80)</strong>
           </span>
-          <button id="btnDownloadTemplate" type="button" class="text-emerald-600 dark:text-emerald-400 hover:underline font-medium">
-            Unduh Contoh CSV
+          <button id="btnUseKaggle" type="button" class="text-emerald-600 dark:text-emerald-400 hover:underline font-medium">
+            Gunakan Dataset (Kaggle)
           </button>
         </div>
       </div>
@@ -249,7 +249,7 @@
   </main>
 
   <script>
-    // ---------- App State (dideklarasikan di paling atas) ----------
+    // ---------- App State ----------
     let rawData = [];
     let numericColumns = [];
     let selectedFeatures = new Map(); // col -> { enabled: bool, dir: 'high' | 'low' }
@@ -284,7 +284,7 @@
     setTheme(localStorage.getItem('km_theme') === 'dark');
     btnTheme.addEventListener('click', () => setTheme(!htmlEl.classList.contains('dark')));
 
-    // ---------- Demo Dataset (80 Mahasiswa) ----------
+    // ---------- Dataset Kaggle (80 Mahasiswa) ----------
     function generateDemoData() {
       const first = ['Adi','Budi','Citra','Dewi','Eka','Fajar','Gita','Hadi','Indah','Joko','Kartika','Lukman','Maya','Nadia','Omar','Putri','Raka','Sari','Taufik','Wulan'];
       const last = ['Pratama','Saputra','Wijaya','Lestari','Santoso','Hidayat','Kusuma','Rahman','Nugroho','Puspita','Maulana','Setiawan'];
@@ -810,16 +810,6 @@
       a.click();
     });
 
-    document.getElementById('btnDownloadTemplate').addEventListener('click', () => {
-      const headers = Object.keys(rawData[0]);
-      const rows = rawData.map(r => headers.map(h => r[h]).join(','));
-      const blob = new Blob([[headers.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'contoh_data_mahasiswa.csv';
-      a.click();
-    });
-
     // ---------- Upload Handlers ----------
     function handleFile(file) {
       if (!file) return;
@@ -848,12 +838,16 @@
       handleFile(e.dataTransfer.files[0]);
     });
 
-    document.getElementById('btnResetDemo').addEventListener('click', () => {
+    // ---------- Load Dataset (Kaggle) ----------
+    function loadKaggleDataset() {
       rawData = generateDemoData();
-      document.getElementById('datasetInfo').textContent = 'Demo 80 Mahasiswa';
+      document.getElementById('datasetInfo').textContent = 'Dataset Kaggle (80)';
       detectColumns(rawData);
       runAnalysis();
-    });
+    }
+
+    document.getElementById('btnUseKaggle').addEventListener('click', loadKaggleDataset);
+    document.getElementById('btnResetDemo').addEventListener('click', loadKaggleDataset);
 
     document.getElementById('btnRun').addEventListener('click', runAnalysis);
     document.getElementById('kSelect').addEventListener('change', runAnalysis);
